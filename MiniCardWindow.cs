@@ -33,7 +33,6 @@ public class MiniCardWindow : Window
         {
             var w = new MiniCardWindow(path, onEdit, onPin);
             w.Show();
-            WindowAnim.FadeIn(w);
         }
         catch { }
     }

@@ -9,18 +9,6 @@ namespace Snatch;
 /// <summary>창이 뜰 때·캡처 순간의 짧은 애니메이션. 창 위치와 내용은 건드리지 않음.</summary>
 public static class WindowAnim
 {
-    /// <summary>창을 투명 → 원래 투명도로 부드럽게 나타냄. Show() 직후에 호출.</summary>
-    public static void FadeIn(Window w, int ms = 160)
-    {
-        var target = w.Opacity;
-        var a = new DoubleAnimation(0, target, TimeSpan.FromMilliseconds(ms))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        w.BeginAnimation(Window.OpacityProperty, a);
-        w.Opacity = target;   // 애니메이션이 끝나면 이 값으로 돌아감
-    }
-
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
 
     /// <summary>셔터 효과: 캡처한 영역(화면 절대 좌표, 물리 px) 위에만 잠깐 하얗게 번쩍이고 사라짐. 캡처 저장 직후에 호출.</summary>

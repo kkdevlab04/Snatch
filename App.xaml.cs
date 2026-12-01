@@ -413,7 +413,7 @@ public partial class App : Application
         w.SetHotkeyLabel(_histHk);
         w.Closed += (_, _) => { if (ReferenceEquals(_quick, w)) _quick = null; };
         _quick = w;
-        w.Show(); w.Activate(); WindowAnim.FadeIn(w);
+        w.Show(); w.Activate();
     }
 
     private void ToggleHistory()
@@ -425,7 +425,6 @@ public partial class App : Application
         _historyWin = win;
         win.Show();
         win.Activate();
-        WindowAnim.FadeIn(win);
     }
 
     private void PasteHistory(HistoryItem item)
@@ -643,7 +642,7 @@ public partial class App : Application
     {
         if (!System.IO.File.Exists(path)) return;
         _queueStrip?.CloseStrip(); _queueStrip = null;   // 편집기 열면 칩 치움
-        try { var w = new AnnotationWindow(path, _settings); w.Show(); w.Activate(); WindowAnim.FadeIn(w); }
+        try { var w = new AnnotationWindow(path, _settings); w.Show(); w.Activate(); }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
 
@@ -659,7 +658,7 @@ public partial class App : Application
             bi.EndInit();
             bi.Freeze();
             var p = new PinWindow(bi, path, _settings, OpenEditor);
-            p.Show(); p.Activate(); WindowAnim.FadeIn(p);
+            p.Show(); p.Activate();
         }
         catch (Exception ex) { LogEx("Pin", ex); }
     }
@@ -809,7 +808,6 @@ public partial class App : Application
         _settingsWin.Closed += (_, _) => _settingsWin = null;
         _settingsWin.Show();
         _settingsWin.Activate();
-        WindowAnim.FadeIn(_settingsWin);
     }
 
     private void ExitApp()

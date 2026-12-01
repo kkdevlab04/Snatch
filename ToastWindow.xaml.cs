@@ -55,7 +55,6 @@ public partial class ToastWindow : Window
         Loaded += (_, _) =>
         {
             ToastManager.Register(this);
-            FadeTo(1, 180);
             SlideTo(0, 220);
             _hideTimer.Start();
         };
@@ -225,7 +224,6 @@ public partial class ToastWindow : Window
     private void OnMouseEnterCard(object sender, MouseEventArgs e)
     {
         _hideTimer.Stop();
-        FadeTo(1, 100);
     }
 
     private void OnMouseLeaveCard(object sender, MouseEventArgs e)
@@ -253,15 +251,10 @@ public partial class ToastWindow : Window
 
     private void FadeOutAndClose()
     {
-        SlideTo(24, 180);
-        var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(180));
+        // 투명도 디졸브 없이 오른쪽으로 밀려 나간 뒤 닫기
+        var a = new DoubleAnimation(24, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
         a.Completed += (_, _) => { ToastManager.Unregister(this); Close(); };
-        BeginAnimation(OpacityProperty, a);
-    }
-
-    private void FadeTo(double to, int ms)
-    {
-        BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)));
+        Slide.BeginAnimation(TranslateTransform.XProperty, a);
     }
 
     // 오른쪽에서 밀려 들어오고 밀려 나감 (카드만, 창 투명도와 별개)
