@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 
@@ -19,10 +21,12 @@ public static class WindowAnim
         w.Opacity = target;   // 애니메이션이 끝나면 이 값으로 돌아감
     }
 
-    /// <summary>셔터 효과: 화면 전체가 잠깐 하얗게 번쩍이고 사라짐. 캡처 저장 직후에 호출.</summary>
-    public static void ShutterFlash(int ms = 260)
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+
+    /// <summary>셔터 효과: 캡처한 영역(화면 절대 좌표, 물리 px) 위에만 잠깐 하얗게 번쩍이고 사라짐. 캡처 저장 직후에 호출.</summary>
+    public static void ShutterFlash(int x, int y, int w, int h, int ms = 260)
     {
-        var w = new Window
+        var win = new Window
         {
             WindowStyle = WindowStyle.None,
             AllowsTransparency = true,
@@ -31,18 +35,20 @@ public static class WindowAnim
             ShowActivated = false,
             Topmost = true,
             ResizeMode = ResizeMode.NoResize,
-            Left = SystemParameters.VirtualScreenLeft,
-            Top = SystemParameters.VirtualScreenTop,
-            Width = SystemParameters.VirtualScreenWidth,
-            Height = SystemParameters.VirtualScreenHeight,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -10000, Top = -10000, Width = 10, Height = 10,   // 위치는 Loaded에서 영역에 맞춤 (처음부터 엉뚱한 곳에 뜨지 않게)
         };
-        w.Loaded += (_, _) => Win32.ExcludeFromCapture(w);   // 번쩍임이 다음 캡처에 찍히지 않게
-        w.Show();
-        var a = new DoubleAnimation(0.85, 0, TimeSpan.FromMilliseconds(ms))
+        win.Loaded += (_, _) =>
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            Win32.ExcludeFromCapture(win);   // 번쩍임이 다음 캡처에 찍히지 않게
+            SetWindowPos(new WindowInteropHelper(win).Handle, new IntPtr(-1), x, y, w, h, 0x10);   // 영역 위치·크기(물리 px), NOACTIVATE
+            var a = new DoubleAnimation(0.85, 0, TimeSpan.FromMilliseconds(ms))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
+            };
+            a.Completed += (_, _) => win.Close();
+            win.BeginAnimation(Window.OpacityProperty, a);
         };
-        a.Completed += (_, _) => w.Close();
-        w.BeginAnimation(Window.OpacityProperty, a);
+        win.Show();
     }
 }

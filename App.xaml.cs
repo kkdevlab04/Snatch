@@ -331,7 +331,7 @@ public partial class App : Application
                     // 3) 얼린 비트맵에서 잘라 저장 (라이브 화면 재캡처 아님)
                     var stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
                     var path = Capture.SaveCrop(frozen, ox, oy, r.X, r.Y, r.Width, r.Height, _settings, stamp);
-                    SaveAndNotify(path);
+                    SaveAndNotify(path, r.X, r.Y, r.Width, r.Height);
                 }
             }
             finally { frozen.Dispose(); }
@@ -369,7 +369,7 @@ public partial class App : Application
             finally { badge.Close(); frame.Close(); }
             using var _bmp = bmp;
             var stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
-            SaveAndNotify(Capture.SaveBitmap(bmp, _settings, stamp));
+            SaveAndNotify(Capture.SaveBitmap(bmp, _settings, stamp), r.X, r.Y, r.Width, r.Height);
         }
         catch (Exception ex) { LogEx("ScrollCapture", ex); }
         finally
@@ -575,7 +575,7 @@ public partial class App : Application
         {
             var b = WinForms.Screen.FromPoint(WinForms.Cursor.Position).Bounds; // 마우스 있는 모니터(물리 px)
             var stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
-            SaveAndNotify(Capture.SaveRegion(b.X, b.Y, b.Width, b.Height, _settings, stamp));
+            SaveAndNotify(Capture.SaveRegion(b.X, b.Y, b.Width, b.Height, _settings, stamp), b.X, b.Y, b.Width, b.Height);
         }
         finally { _capturing = false; }
     }
@@ -590,18 +590,18 @@ public partial class App : Application
             var b = Win32.ActiveWindowBounds();
             if (b is not { } r) return;
             var stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
-            SaveAndNotify(Capture.SaveRegion(r.x, r.y, r.w, r.h, _settings, stamp));
+            SaveAndNotify(Capture.SaveRegion(r.x, r.y, r.w, r.h, _settings, stamp), r.x, r.y, r.w, r.h);
         }
         finally { _capturing = false; }
     }
 
     private string? _lastShotPath;   // 마지막 캡처 스크린샷 (편집용)
 
-    private void SaveAndNotify(string? path)
+    private void SaveAndNotify(string? path, int x, int y, int w, int h)
     {
         if (path == null) return;
         _lastShotPath = path;
-        WindowAnim.ShutterFlash();
+        WindowAnim.ShutterFlash(x, y, w, h);
 
         if (_settings.CopyToClipboard)
         {
