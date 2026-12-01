@@ -65,16 +65,36 @@ public partial class ToastWindow : Window
         FavPanel.Children.Clear();
 
         // open folder
-        FavPanel.Children.Add(MakeChip("📂 폴더", "다운로드 폴더 열기", (_, _) =>
-        {
-            try { Process.Start("explorer.exe", $"/select,\"{_path}\""); } catch { }
-        }));
+        FavPanel.Children.Add(MakeChip("📂 폴더", "다운로드 폴더 열기", (_, _) => OpenFolder()));
 
         foreach (var fav in _settings.Favorites)
         {
             var f = fav;
             FavPanel.Children.Add(MakeChip("→ " + f.Name, $"{f.Path} 로 이동", (_, _) => MoveTo(f.Path)));
         }
+    }
+
+    // 실패하면 카드에 이유를 보여줌 (이전엔 조용히 삼켜서 눌러도 아무 일 없어 보였음)
+    private void OpenFolder()
+    {
+        try
+        {
+            var args = File.Exists(_path) ? $"/select,\"{_path}\"" : $"\"{Path.GetDirectoryName(_path)}\"";
+            Process.Start(new ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+        }
+        catch (Exception ex) { MetaText.Text = "폴더 열기 실패: " + ex.Message; }
+    }
+
+    // 더블클릭하면 파일 실행
+    private void OpenFile()
+    {
+        try
+        {
+            if (!File.Exists(_path)) { MetaText.Text = "파일이 없어요 (이동됨?)"; return; }
+            Process.Start(new ProcessStartInfo(_path) { UseShellExecute = true });
+            BeginClose();
+        }
+        catch (Exception ex) { MetaText.Text = "실행 실패: " + ex.Message; }
     }
 
     private Button MakeChip(string text, string tip, RoutedEventHandler onClick)
@@ -167,6 +187,7 @@ public partial class ToastWindow : Window
     // ---- drag-out ----
     private void OnDragStartDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ClickCount == 2) { _dragArmed = false; OpenFile(); return; }
         _dragOrigin = e.GetPosition(this);
         _dragArmed = true;
     }
