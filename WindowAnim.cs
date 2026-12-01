@@ -42,7 +42,7 @@ public static class WindowAnim
         {
             Win32.ExcludeFromCapture(win);   // 번쩍임이 다음 캡처에 찍히지 않게
             SetWindowPos(new WindowInteropHelper(win).Handle, new IntPtr(-1), x, y, w, h, 0x10);   // 영역 위치·크기(물리 px), NOACTIVATE
-            var a = new DoubleAnimation(0.85, 0, TimeSpan.FromMilliseconds(ms))
+            var a = new DoubleAnimation(0.35, 0, TimeSpan.FromMilliseconds(ms))
             {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn },
             };
