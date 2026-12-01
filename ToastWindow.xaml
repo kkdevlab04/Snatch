@@ -7,6 +7,9 @@
         MouseEnter="OnMouseEnterCard" MouseLeave="OnMouseLeaveCard">
     <Border CornerRadius="12" Margin="10" Background="#FF1E1E24"
             BorderBrush="#FFB4FF00" BorderThickness="2">
+        <Border.RenderTransform>
+            <TranslateTransform x:Name="Slide" X="24"/>
+        </Border.RenderTransform>
         <Border.Effect>
             <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.5" Color="Black"/>
         </Border.Effect>

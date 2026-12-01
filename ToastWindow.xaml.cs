@@ -56,6 +56,7 @@ public partial class ToastWindow : Window
         {
             ToastManager.Register(this);
             FadeTo(1, 180);
+            SlideTo(0, 220);
             _hideTimer.Start();
         };
     }
@@ -252,6 +253,7 @@ public partial class ToastWindow : Window
 
     private void FadeOutAndClose()
     {
+        SlideTo(24, 180);
         var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(180));
         a.Completed += (_, _) => { ToastManager.Unregister(this); Close(); };
         BeginAnimation(OpacityProperty, a);
@@ -260,5 +262,12 @@ public partial class ToastWindow : Window
     private void FadeTo(double to, int ms)
     {
         BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)));
+    }
+
+    // 오른쪽에서 밀려 들어오고 밀려 나감 (카드만, 창 투명도와 별개)
+    private void SlideTo(double to, int ms)
+    {
+        Slide.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 }
