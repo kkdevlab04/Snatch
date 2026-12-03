@@ -520,21 +520,16 @@ public partial class AnnotationWindow : Window
             _live = sp;
             AddShape(sp, _start);
         }
-        else if (_tool == "pen")
+        else if (_tool is "pen" or "xmark")   // 지우기는 점선으로 따라 그림
         {
             var pl = new Polyline
             {
-                Stroke = _color, StrokeThickness = _strokeW,
+                Stroke = _color, StrokeThickness = _strokeW, StrokeDashArray = _tool == "xmark" ? new DoubleCollection { 4, 3 } : null,
                 StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             };
             pl.Points.Add(_start);
             _live = pl;
             Surface.Children.Add(pl);
-        }
-        else if (_tool == "xmark")
-        {
-            _live = MakeXMark();
-            Surface.Children.Add(_live);
         }
         else if (_tool == "arrow")
         {
@@ -555,14 +550,6 @@ public partial class AnnotationWindow : Window
         }
     }
 
-    // 지우기 표시: 사각형 테두리 + 대각선 X. 단위 좌표로 그리고 Stretch=Fill로 드래그한 크기에 맞춤(크기 조절도 그대로 됨)
-    private System.Windows.Shapes.Path MakeXMark() => new System.Windows.Shapes.Path
-    {
-        Stroke = _color, StrokeThickness = _strokeW, Stretch = Stretch.Fill,
-        StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-        Data = Geometry.Parse("M0,0 H1 V1 H0 Z M0,0 L1,1 M1,0 L0,1"),
-    };
-
     private void OnMove(object sender, MouseEventArgs e)
     {
         if (_selDrag != SelDrag.None) { SelectMove(e.GetPosition(Surface)); return; }
@@ -579,13 +566,13 @@ public partial class AnnotationWindow : Window
             if (_blurLive != null) Surface.Children.Add(_blurLive);
             return;
         }
-        if ((_tool is "rect" or "ellipse" or "xmark") && _live is Shape sh)
+        if ((_tool is "rect" or "ellipse") && _live is Shape sh)
         {
             var r = new Rect(_start, p);
             Canvas.SetLeft(sh, r.X); Canvas.SetTop(sh, r.Y);
             sh.Width = r.Width; sh.Height = r.Height;
         }
-        else if (_tool == "pen" && _live is Polyline pl)
+        else if ((_tool is "pen" or "xmark") && _live is Polyline pl)
         {
             if (Shift) pl.Points = new PointCollection { _start, p };   // 직선
             else pl.Points.Add(p);                                       // 자유곡선
@@ -631,10 +618,30 @@ public partial class AnnotationWindow : Window
             RegisterArrow(ln, head, from, p);
             PushAdded(Surface, ln, head);
         }
-        else if ((_tool is "rect" or "ellipse" or "xmark") && _live is Shape sh)
+        else if ((_tool is "rect" or "ellipse") && _live is Shape sh)
         {
             if (sh.Width < 4 || sh.Height < 4) Surface.Children.Remove(sh);
             else PushAdded(Surface, sh);
+        }
+        else if (_tool == "xmark" && _live is Polyline xl)
+        {
+            // 따라 그린 점선의 가운데에 X. 점선은 그대로 남기고 X와 한 묶음으로 실행취소
+            if (PathLen(xl.Points) < 6) { Surface.Children.Remove(xl); _live = null; return; }
+            double minX = xl.Points.Min(q => q.X), maxX = xl.Points.Max(q => q.X);
+            double minY = xl.Points.Min(q => q.Y), maxY = xl.Points.Max(q => q.Y);
+            var c = new Point((minX + maxX) / 2, (minY + maxY) / 2);
+            double h = Math.Max(6, Math.Min(maxX - minX, maxY - minY) * 0.35);
+            var x = new System.Windows.Shapes.Path
+            {
+                Stroke = _color, StrokeThickness = _strokeW, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Data = new GeometryGroup
+                {
+                    Children = { new LineGeometry(new Point(c.X - h, c.Y - h), new Point(c.X + h, c.Y + h)),
+                                 new LineGeometry(new Point(c.X + h, c.Y - h), new Point(c.X - h, c.Y + h)) },
+                },
+            };
+            Surface.Children.Add(x);
+            PushAdded(Surface, xl, x);
         }
         else if (_tool == "pen" && _live is Polyline pp)
         {
