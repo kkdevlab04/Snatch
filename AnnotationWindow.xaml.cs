@@ -524,7 +524,7 @@ public partial class AnnotationWindow : Window
         {
             var pl = new Polyline
             {
-                Stroke = _color, StrokeThickness = _strokeW, StrokeDashArray = _tool == "xmark" ? new DoubleCollection { 4, 3 } : null,
+                Stroke = _color, StrokeThickness = _tool == "xmark" ? 1.5 : _strokeW, StrokeDashArray = _tool == "xmark" ? new DoubleCollection { 4, 3 } : null,
                 StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             };
             pl.Points.Add(_start);
@@ -625,23 +625,18 @@ public partial class AnnotationWindow : Window
         }
         else if (_tool == "xmark" && _live is Polyline xl)
         {
-            // 따라 그린 점선의 가운데에 X. 점선은 그대로 남기고 X와 한 묶음으로 실행취소
+            // 따라 그린 영역을 사선(/)으로 채움. 점선 모양대로 잘라서 영역 밖으로 안 나감. 점선과 한 묶음으로 실행취소
             if (PathLen(xl.Points) < 6) { Surface.Children.Remove(xl); _live = null; return; }
             double minX = xl.Points.Min(q => q.X), maxX = xl.Points.Max(q => q.X);
             double minY = xl.Points.Min(q => q.Y), maxY = xl.Points.Max(q => q.Y);
-            var c = new Point((minX + maxX) / 2, (minY + maxY) / 2);
-            double h = Math.Max(6, Math.Min(maxX - minX, maxY - minY) * 0.35);
-            var x = new System.Windows.Shapes.Path
-            {
-                Stroke = _color, StrokeThickness = _strokeW, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                Data = new GeometryGroup
-                {
-                    Children = { new LineGeometry(new Point(c.X - h, c.Y - h), new Point(c.X + h, c.Y + h)),
-                                 new LineGeometry(new Point(c.X + h, c.Y - h), new Point(c.X - h, c.Y + h)) },
-                },
-            };
-            Surface.Children.Add(x);
-            PushAdded(Surface, xl, x);
+            double H = maxY - minY;   // 사선이 박스 전체를 덮도록 좌우로 H만큼 더 긋기
+            var lines = new GeometryGroup();
+            for (double d = minX - maxY - H; d <= maxX - minY + H; d += 7)   // x - y = d 꼴의 사선, 간격 7px
+                lines.Children.Add(new LineGeometry(new Point(minX - H, minX - H - d), new Point(maxX + H, maxX + H - d)));
+            var clip = new PathGeometry { Figures = { new PathFigure { StartPoint = xl.Points[0], IsClosed = true, Segments = { new PolyLineSegment(xl.Points, true) } } } };
+            var hatch = new System.Windows.Shapes.Path { Data = lines, Stroke = _color, StrokeThickness = 1.5, Clip = clip };
+            Surface.Children.Add(hatch);
+            PushAdded(Surface, xl, hatch);
         }
         else if (_tool == "pen" && _live is Polyline pp)
         {
