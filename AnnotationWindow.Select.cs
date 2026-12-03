@@ -95,7 +95,7 @@ public partial class AnnotationWindow
     }
 
     private bool IsSelectable(UIElement el) =>
-        el != _bg && el != BaseImage && el != _hlLayer && el != _spotlight && el != _selLayer && el != _cropLayer;
+        el != _bg && el != BaseImage && el != _spotlight && el != _selLayer && el != _cropLayer;
 
     /// <summary>점 근처(반경 5px)에서 맨 위에 있는 주석.</summary>
     private UIElement? HitAnnotation(Point p)
@@ -529,7 +529,6 @@ public partial class AnnotationWindow
         _cropRect = r;
         Geometry? clip = r is { } c ? new RectangleGeometry(new Rect(c.X - Margin, c.Y - Margin, c.Width, c.Height)) : null;
         BaseImage.Clip = clip;
-        if (_hlLayer != null) _hlLayer.Clip = clip;
     }
 
     // ======================= 키보드 =======================

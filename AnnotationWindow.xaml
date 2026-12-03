@@ -189,7 +189,7 @@ KeyDown="OnKey" PreviewKeyDown="OnPreviewKey" PreviewMouseWheel="OnPreviewWheel"
                             <Button x:Name="BtnRect"  ToolTip="사각형 (3)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="rect"><StackPanel><Image Source="/icons/rect.png" Style="{StaticResource TbIco}"/><TextBlock Text="3 사각형" Style="{StaticResource Lbl}"/></StackPanel></Button>
                             <Button x:Name="BtnEll"   ToolTip="원 (4)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="ellipse"><StackPanel><Image Source="/icons/ellipse.png" Style="{StaticResource TbIco}"/><TextBlock Text="4 원" Style="{StaticResource Lbl}"/></StackPanel></Button>
                             <Button x:Name="BtnPen"   ToolTip="펜 (5)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="pen"><StackPanel><Image Source="/icons/pen.png" Style="{StaticResource TbIco}"/><TextBlock Text="5 펜" Style="{StaticResource Lbl}"/></StackPanel></Button>
-                            <Button x:Name="BtnHl"    ToolTip="형광펜 (6)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="hl"><StackPanel><Image Source="/icons/hl.png" Style="{StaticResource TbIco}"/><TextBlock Text="6 형광펜" Style="{StaticResource Lbl}"/></StackPanel></Button>
+                            <Button x:Name="BtnX"     ToolTip="지우기 X (6) — 드래그한 영역에 X 표시 (삭제할 부분)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="xmark"><StackPanel><Path Data="M1,1 H17 V17 H1 Z M4,4 L14,14 M14,4 L4,14" Stroke="#FF5F57" StrokeThickness="2" Width="18" Height="18" Stretch="Uniform"/><TextBlock Text="6 지우기" Style="{StaticResource Lbl}"/></StackPanel></Button>
                             <Button x:Name="BtnBlur"  ToolTip="블러 (7)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="blur"><StackPanel><Image Source="/icons/blur.png" Style="{StaticResource TbIco}"/><TextBlock Text="7 블러" Style="{StaticResource Lbl}"/></StackPanel></Button>
                             <Button x:Name="BtnText"  ToolTip="텍스트 (8)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="text"><StackPanel><Image Source="/icons/text.png" Style="{StaticResource TbIco}"/><TextBlock Text="8 텍스트" Style="{StaticResource Lbl}"/></StackPanel></Button>
                             <Button x:Name="BtnCallout" ToolTip="콜아웃 (9)" Style="{StaticResource TbIconBtn}" Click="OnTool" Tag="callout"><StackPanel><Image Source="/icons/callout.png" Style="{StaticResource TbIco}"/><TextBlock Text="9 콜아웃" Style="{StaticResource Lbl}"/></StackPanel></Button>
@@ -273,7 +273,7 @@ KeyDown="OnKey" PreviewKeyDown="OnPreviewKey" PreviewMouseWheel="OnPreviewWheel"
                                 <ComboBoxItem Tag="select">선택</ComboBoxItem><ComboBoxItem Tag="spot">스포트</ComboBoxItem>
                                 <ComboBoxItem Tag="arrow">화살표</ComboBoxItem><ComboBoxItem Tag="rect">사각형</ComboBoxItem>
                                 <ComboBoxItem Tag="ellipse">원</ComboBoxItem><ComboBoxItem Tag="pen">펜</ComboBoxItem>
-                                <ComboBoxItem Tag="hl">형광펜</ComboBoxItem><ComboBoxItem Tag="blur">블러</ComboBoxItem>
+                                <ComboBoxItem Tag="xmark">지우기 X</ComboBoxItem><ComboBoxItem Tag="blur">블러</ComboBoxItem>
                                 <ComboBoxItem Tag="text">텍스트</ComboBoxItem><ComboBoxItem Tag="callout">콜아웃</ComboBoxItem>
                                 <ComboBoxItem Tag="num">넘버</ComboBoxItem><ComboBoxItem Tag="crop">자르기</ComboBoxItem>
                             </ComboBox>

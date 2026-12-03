@@ -23,9 +23,6 @@ public partial class AnnotationWindow : Window
     private string _tool = "arrow";
     private SolidColorBrush _color = new(DefaultColor);   // 주석 색 (팔레트로 변경)
     private double _strokeW = 3;                                             // 선 굵기
-    private static readonly Brush HlBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xF2, 0x00));  // 불투명 — 멀티플라이 셰이더가 합성
-    private const double HlWidth = 16;
-    private readonly Canvas _hlLayer;   // highlighter strokes, multiply-blended over the image
     private readonly BitmapSource _srcBmp;   // full-res source for blur/mosaic
     private new const double Margin = 2000;     // 이미지 둘레 여백(마크업 여유) — 넉넉한 가상 캔버스: 어느 방향으로든 이미지 밖에 그려도 안 잘림
     private readonly Rectangle _bg;          // 여백 배경 (성장 시 리사이즈)
@@ -139,15 +136,6 @@ public partial class AnnotationWindow : Window
         BaseImage.Source = bmp; BaseImage.Width = _dispW; BaseImage.Height = _dispH;
         Canvas.SetLeft(BaseImage, Margin); Canvas.SetTop(BaseImage, Margin);
 
-        // 형광펜 전용 레이어 (이미지 위) — 멀티플라이 블렌드
-        _hlLayer = new Canvas
-        {
-            Width = _dispW, Height = _dispH, IsHitTestVisible = false,
-            Effect = new MultiplyEffect { Bg = new ImageBrush(bmp) { Stretch = Stretch.Fill } },
-        };
-        Canvas.SetLeft(_hlLayer, Margin); Canvas.SetTop(_hlLayer, Margin);
-        Surface.Children.Add(_hlLayer);
-
         MinWidth = 640; MinHeight = 420;
         // 처음엔 이미지가 화면 가운데 오게 스크롤 (여백 140px은 축소하거나 스크롤하면 보임)
         Loaded += (_, _) =>
@@ -157,7 +145,7 @@ public partial class AnnotationWindow : Window
             Scroller.ScrollToVerticalOffset(Math.Max(0, (Scroller.ExtentHeight - Scroller.ViewportHeight) / 2));
         };
 
-        _toolBtns = new[] { BtnSpot, BtnArrow, BtnRect, BtnEll, BtnPen, BtnHl, BtnBlur, BtnText, BtnCallout, BtnNum };
+        _toolBtns = new[] { BtnSpot, BtnArrow, BtnRect, BtnEll, BtnPen, BtnX, BtnBlur, BtnText, BtnCallout, BtnNum };
         foreach (var b in _toolBtns) AttachDefaultMenu(b);
 
         BuildSwatches();
@@ -543,16 +531,10 @@ public partial class AnnotationWindow : Window
             _live = pl;
             Surface.Children.Add(pl);
         }
-        else if (_tool == "hl")
+        else if (_tool == "xmark")
         {
-            var pl = new Polyline
-            {
-                Stroke = HlBrush, StrokeThickness = HlWidth,
-                StrokeLineJoin = PenLineJoin.Miter, StrokeStartLineCap = PenLineCap.Flat, StrokeEndLineCap = PenLineCap.Flat,
-            };
-            pl.Points.Add(new Point(_start.X - Margin, _start.Y - Margin));   // 레이어 로컬좌표
-            _live = pl;
-            _hlLayer.Children.Add(pl);
+            _live = MakeXMark();
+            Surface.Children.Add(_live);
         }
         else if (_tool == "arrow")
         {
@@ -573,6 +555,14 @@ public partial class AnnotationWindow : Window
         }
     }
 
+    // 지우기 표시: 사각형 테두리 + 대각선 X. 단위 좌표로 그리고 Stretch=Fill로 드래그한 크기에 맞춤(크기 조절도 그대로 됨)
+    private System.Windows.Shapes.Path MakeXMark() => new System.Windows.Shapes.Path
+    {
+        Stroke = _color, StrokeThickness = _strokeW, Stretch = Stretch.Fill,
+        StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+        Data = Geometry.Parse("M0,0 H1 V1 H0 Z M0,0 L1,1 M1,0 L0,1"),
+    };
+
     private void OnMove(object sender, MouseEventArgs e)
     {
         if (_selDrag != SelDrag.None) { SelectMove(e.GetPosition(Surface)); return; }
@@ -589,20 +579,16 @@ public partial class AnnotationWindow : Window
             if (_blurLive != null) Surface.Children.Add(_blurLive);
             return;
         }
-        if ((_tool is "rect" or "ellipse") && _live is Shape sh)
+        if ((_tool is "rect" or "ellipse" or "xmark") && _live is Shape sh)
         {
             var r = new Rect(_start, p);
             Canvas.SetLeft(sh, r.X); Canvas.SetTop(sh, r.Y);
             sh.Width = r.Width; sh.Height = r.Height;
         }
-        else if ((_tool is "hl" or "pen") && _live is Polyline pl)
+        else if (_tool == "pen" && _live is Polyline pl)
         {
-            bool hl = _tool == "hl";
-            var off = hl ? new Vector(Margin, Margin) : default;   // 형광펜 점은 레이어 로컬좌표
-            var s = _start - off;
-            var q = p - off;
-            if (Shift) pl.Points = new PointCollection { s, hl ? new Point(q.X, s.Y) : q };   // 직선 (형광펜은 수평, Y 고정)
-            else pl.Points.Add(q);                                                              // 자유곡선
+            if (Shift) pl.Points = new PointCollection { _start, p };   // 직선
+            else pl.Points.Add(p);                                       // 자유곡선
         }
         else if (_tool == "arrow" && _live is Line ln)
         {
@@ -645,15 +631,10 @@ public partial class AnnotationWindow : Window
             RegisterArrow(ln, head, from, p);
             PushAdded(Surface, ln, head);
         }
-        else if ((_tool is "rect" or "ellipse") && _live is Shape sh)
+        else if ((_tool is "rect" or "ellipse" or "xmark") && _live is Shape sh)
         {
             if (sh.Width < 4 || sh.Height < 4) Surface.Children.Remove(sh);
             else PushAdded(Surface, sh);
-        }
-        else if (_tool == "hl" && _live is Polyline pl)
-        {
-            if (pl.Points.Count < 2 || Dist(_start, p) < 4) _hlLayer.Children.Remove(pl);
-            else PushAdded(_hlLayer, pl);
         }
         else if (_tool == "pen" && _live is Polyline pp)
         {
@@ -1002,7 +983,7 @@ public partial class AnnotationWindow : Window
     {
         if (_spotlight != null) return;
         _spotlight = new ShapePath { Fill = new SolidColorBrush(Color.FromArgb(DimAlpha, 0, 0, 0)), IsHitTestVisible = false };
-        Surface.Children.Insert(Surface.Children.IndexOf(_hlLayer) + 1, _spotlight);   // 이미지/형광펜 위, 다른 주석 아래
+        Surface.Children.Insert(Surface.Children.IndexOf(BaseImage) + 1, _spotlight);   // 이미지 위, 다른 주석 아래
     }
 
     private void RebuildSpotlight()
@@ -1042,7 +1023,7 @@ public partial class AnnotationWindow : Window
         var crop = ImageRect;
         foreach (UIElement el in Surface.Children)
         {
-            if (el == _bg || el == BaseImage || el == _hlLayer || el == _spotlight) continue;
+            if (el == _bg || el == BaseImage || el == _spotlight) continue;
             if (el.Visibility != Visibility.Visible) continue;
             try
             {
@@ -1164,7 +1145,7 @@ public partial class AnnotationWindow : Window
                 Key.D3 or Key.NumPad3 => "rect",
                 Key.D4 or Key.NumPad4 => "ellipse",
                 Key.D5 or Key.NumPad5 => "pen",
-                Key.D6 or Key.NumPad6 => "hl",
+                Key.D6 or Key.NumPad6 => "xmark",
                 Key.D7 or Key.NumPad7 => "blur",
                 Key.D8 or Key.NumPad8 => "text",
                 Key.D9 or Key.NumPad9 => "callout",
