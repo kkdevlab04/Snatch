@@ -631,12 +631,22 @@ public partial class AnnotationWindow : Window
             double minY = xl.Points.Min(q => q.Y), maxY = xl.Points.Max(q => q.Y);
             double H = maxY - minY;   // 사선이 박스 전체를 덮도록 좌우로 H만큼 더 긋기
             var lines = new GeometryGroup();
-            for (double d = minX - maxY - H; d <= maxX - minY + H; d += 7)   // x - y = d 꼴의 사선, 간격 7px
+            for (double d = minX - maxY - H; d <= maxX - minY + H; d += 5)   // x - y = d 꼴의 사선, 간격 5px
                 lines.Children.Add(new LineGeometry(new Point(minX - H, minX - H - d), new Point(maxX + H, maxX + H - d)));
             var clip = new PathGeometry { Figures = { new PathFigure { StartPoint = xl.Points[0], IsClosed = true, Segments = { new PolyLineSegment(xl.Points, true) } } } };
-            var hatch = new System.Windows.Shapes.Path { Data = lines, Stroke = _color, StrokeThickness = 1.5, Clip = clip };
+            var hatch = new System.Windows.Shapes.Path { Data = lines, Stroke = _color, StrokeThickness = 1, Clip = clip };
             Surface.Children.Add(hatch);
-            PushAdded(Surface, xl, hatch);
+            // 가운데에 "이 부분 삭제" 칩 (사선 위에서도 읽히게 어두운 배경)
+            var label = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x1C, 0x1C, 0x1F)), CornerRadius = new CornerRadius(6), Padding = new Thickness(8, 3, 8, 3),
+                Child = new TextBlock { Text = "이 부분 삭제", Foreground = Brushes.White, FontSize = 13, FontWeight = FontWeights.SemiBold },
+            };
+            label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Canvas.SetLeft(label, (minX + maxX) / 2 - label.DesiredSize.Width / 2);
+            Canvas.SetTop(label, (minY + maxY) / 2 - label.DesiredSize.Height / 2);
+            Surface.Children.Add(label);
+            PushAdded(Surface, xl, hatch, label);
         }
         else if (_tool == "pen" && _live is Polyline pp)
         {
