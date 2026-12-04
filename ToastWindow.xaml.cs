@@ -19,11 +19,23 @@ public partial class ToastWindow : Window
     private bool _dragArmed;
     private bool _closed;
 
+    /// <summary>Enter → 이 파일을 편집창으로 바로 열기.</summary>
+    public Action<string>? OnEdit { get; set; }
+
+    // 포커스와 무관하게 Enter를 전역으로 확인 (다른 앱 보고 있어도 됨). 가장 최근 썸네일만 반응.
+    private static ToastWindow? _latest;
+    private readonly DispatcherTimer _enterTimer;
+    private bool _enterDown;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vKey);
+
     public ToastWindow(string path, Settings settings)
     {
         InitializeComponent();  Win32.ExcludeFromCapture(this);   // 스크린샷에 안 찍히게
         _path = path;
         _settings = settings;
+        _latest = this;
+        _enterTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+        _enterTimer.Tick += (_, _) => PollEnter();
 
         var name = Path.GetFileName(path);
         NameText.Text = name;
@@ -55,6 +67,7 @@ public partial class ToastWindow : Window
         Loaded += (_, _) =>
         {
             ToastManager.Register(this);
+            _enterTimer.Start();
             SlideTo(0, 220);
             _hideTimer.Start();
         };
@@ -65,6 +78,7 @@ public partial class ToastWindow : Window
         FavPanel.Children.Clear();
 
         // open folder
+        FavPanel.Children.Add(MakeChip("✏ 편집", "편집창으로 열기 (Enter 대신 클릭)", (_, _) => EditHere()));
         FavPanel.Children.Add(MakeChip("📂 폴더", "다운로드 폴더 열기", (_, _) => OpenFolder()));
 
         foreach (var fav in _settings.Favorites)
@@ -75,6 +89,15 @@ public partial class ToastWindow : Window
     }
 
     // 실패하면 카드에 이유를 보여줌 (이전엔 조용히 삼켜서 눌러도 아무 일 없어 보였음)
+    // 편집 칩 클릭 → 이 이미지를 편집창으로 (Enter가 안 먹는 환경 대비 확실한 경로)
+    private void EditHere()
+    {
+        if (!IsImage(_path) || OnEdit == null) { MetaText.Text = "이미지만 편집할 수 있어요"; return; }
+        var p = _path;
+        BeginClose();
+        OnEdit.Invoke(p);
+    }
+
     private void OpenFolder()
     {
         try
@@ -187,7 +210,7 @@ public partial class ToastWindow : Window
     // ---- drag-out ----
     private void OnDragStartDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ClickCount == 2) { _dragArmed = false; OpenFile(); return; }
+        if (e.ClickCount == 2) { _dragArmed = false; if (IsImage(_path) && OnEdit != null) EditHere(); else OpenFile(); return; }   // 이미지는 더블클릭 → 편집
         _dragOrigin = e.GetPosition(this);
         _dragArmed = true;
     }
@@ -235,10 +258,23 @@ public partial class ToastWindow : Window
 
     private void OnClose(object sender, RoutedEventArgs e) => BeginClose();
 
+    private void PollEnter()
+    {
+        bool down = (GetAsyncKeyState(0x0D) & 0x8000) != 0;   // VK_RETURN
+        if (!down) { _enterDown = false; return; }
+        if (_enterDown || _closed) return;
+        _enterDown = true;
+        if (!ReferenceEquals(_latest, this) || !IsImage(_path)) return;   // 편집은 최신 이미지 썸네일만
+        var p = _path;
+        BeginClose();
+        OnEdit?.Invoke(p);
+    }
+
     public void BeginClose(int delayMs = 0)
     {
         if (_closed) return;
         _closed = true;
+        _enterTimer.Stop();
         _hideTimer.Stop();
         if (delayMs > 0)
         {

@@ -38,7 +38,16 @@ public partial class AnnotationWindow : Window
         {
             _bg.Width = Surface.Width; _bg.Height = Surface.Height;
             if (_spotlight != null) RebuildSpotlight();
+            SyncZoomerSize();
         }
+    }
+
+    /// <summary>확대 배율만큼 스크롤 영역 크기를 맞춤 (Surface는 RenderTransform으로 확대되므로 레이아웃 크기는 따로 알려줘야 함).</summary>
+    private void SyncZoomerSize()
+    {
+        double z = _zoomPct / 100.0;
+        Zoomer.Width = Surface.Width * z;
+        Zoomer.Height = Surface.Height * z;
     }
 
     private Point _start;
@@ -97,6 +106,7 @@ public partial class AnnotationWindow : Window
     public AnnotationWindow(string path, Settings settings)
     {
         InitializeComponent();
+        Loaded += (_, _) => SetupToolWindow();
         _srcPath = path;
         _settings = settings;
 
@@ -129,12 +139,16 @@ public partial class AnnotationWindow : Window
         Surface.Width = _dispW + 2 * Margin; Surface.Height = _dispH + 2 * Margin;
 
         // 배경(여백 포함) — index 0
-        _bg = new Rectangle { Width = Surface.Width, Height = Surface.Height, Fill = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1F)) };   // 창 배경과 같은 색 (이미지만 도드라지게)
+        // 이미지 가장자리가 어두우면 배경을 밝게, 밝으면 어둡게 → 외곽이 바로 구분됨 (저장 결과에는 배경이 안 들어감)
+        var bgColor = EdgeIsDark(bmp) ? Color.FromRgb(0xE9, 0xE9, 0xEE) : Color.FromRgb(0x1C, 0x1C, 0x1F);
+        _bg = new Rectangle { Width = Surface.Width, Height = Surface.Height, Fill = new SolidColorBrush(bgColor) };
         Surface.Children.Insert(0, _bg);
 
         // 이미지 — 여백만큼 오프셋
         BaseImage.Source = bmp; BaseImage.Width = _dispW; BaseImage.Height = _dispH;
         Canvas.SetLeft(BaseImage, Margin); Canvas.SetTop(BaseImage, Margin);
+        // 14번: 이미지 모서리 8px 둥글게 (화면용 — 저장·복사 때는 RenderComposite에서 잠시 뺌, 투명 모서리 방지)
+        BaseImage.Clip = new RectangleGeometry(new Rect(0, 0, _dispW, _dispH), 8, 8);
 
         MinWidth = 640; MinHeight = 420;
         // 처음엔 이미지가 화면 가운데 오게 스크롤 (여백 140px은 축소하거나 스크롤하면 보임)
@@ -451,6 +465,7 @@ public partial class AnnotationWindow : Window
         _zoomPct += move;
         double z = _zoomPct / 100.0;
         ZoomTx.ScaleX = ZoomTx.ScaleY = z;
+        SyncZoomerSize();
         Scroller.UpdateLayout();
         Scroller.ScrollToHorizontalOffset(Math.Max(0, cx * z - Scroller.ViewportWidth / 2));
         Scroller.ScrollToVerticalOffset(Math.Max(0, cy * z - Scroller.ViewportHeight / 2));
@@ -473,30 +488,100 @@ public partial class AnnotationWindow : Window
         Mark(BtnOpts, show);
     }
 
-    // 툴바를 캔버스 안에서 이동(빈 영역 잡고 드래그) — 아래쪽도 표기 가능
-    private bool _tbDrag;
-    private Point _tbStart; private double _tbOx, _tbOy;
-    private void OnToolbarDown(object sender, MouseButtonEventArgs e)
+    // ---- 도구 패널: 편집창 바깥의 별도 창 (편집창 아래에 붙어서 같이 움직임) ----
+    private Window? _toolWin;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
+
+    private void SetupToolWindow()
     {
-        if (e.OriginalSource is Button || e.OriginalSource is Image) return;   // 버튼 클릭은 통과
-        _tbDrag = true; _tbStart = e.GetPosition(this); _tbOx = TbTx.X; _tbOy = TbTx.Y;
-        ToolBar.CaptureMouse();
+        if (_toolWin != null) return;
+        if (ToolBar.Parent is Panel host) host.Children.Remove(ToolBar);
+        ToolBar.Margin = new Thickness(18);   // 그림자 자리
+        _toolWin = new Window
+        {
+            WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
+            ShowInTaskbar = false, ShowActivated = false, ResizeMode = ResizeMode.NoResize,
+            SizeToContent = SizeToContent.WidthAndHeight, Owner = this, Content = ToolBar,
+        };
+        // 도구 창은 클릭해도 활성화되지 않게(WS_EX_NOACTIVATE) → 클릭은 먹고, 키 단축키는 편집창이 계속 받음
+        _toolWin.SourceInitialized += (_, _) =>
+        {
+            var h = new System.Windows.Interop.WindowInteropHelper(_toolWin).Handle;
+            long ex = GetWindowLongPtr(h, -20).ToInt64();   // GWL_EXSTYLE
+            SetWindowLongPtr(h, -20, new IntPtr(ex | 0x08000000L | 0x80L));   // NOACTIVATE | TOOLWINDOW
+        };
+        _toolWin.ContentRendered += (_, _) => PlaceToolWindow();   // 크기가 정해진 뒤 위치 다시 계산
+        _toolWin.Show();
+        LocationChanged += (_, _) => PlaceToolWindow();
+        SizeChanged += (_, _) => PlaceToolWindow();
+        Closed += (_, _) => _toolWin?.Close();
+        PlaceToolWindow();
     }
-    private void OnToolbarMove(object sender, MouseEventArgs e)
+
+    /// <summary>편집창 바로 아래 가운데. 화면 밖이면 위쪽에 붙임.</summary>
+    private void PlaceToolWindow()
     {
-        if (!_tbDrag) return;
-        var p = e.GetPosition(this);
-        TbTx.X = _tbOx + (p.X - _tbStart.X);
-        TbTx.Y = _tbOy + (p.Y - _tbStart.Y);
+        if (_toolWin == null || !IsLoaded) return;
+        var wa = SystemParameters.WorkArea;
+        double tw = _toolWin.ActualWidth, th = _toolWin.ActualHeight;
+        // 도구 패널은 항상 편집창 아래: 아래 공간이 모자라면 편집창을 위로 올려서 자리를 만듦
+        if (!_placing && Top + ActualHeight + 4 + th > wa.Bottom)
+        {
+            _placing = true;
+            try { Top = Math.Max(wa.Top, wa.Bottom - ActualHeight - th - 4); }
+            finally { _placing = false; }
+        }
+        double below = Top + ActualHeight + 4;
+        _toolWin.Left = Math.Clamp(Left + (ActualWidth - tw) / 2, wa.Left, Math.Max(wa.Left, wa.Right - tw));
+        _toolWin.Top = Math.Clamp(below, wa.Top, Math.Max(wa.Top, wa.Bottom - th));
     }
-    private void OnToolbarUp(object sender, MouseButtonEventArgs e)
+
+    private bool _placing;
+
+    // ---- 가운데 버튼 드래그로 이동 (스크롤바 대신) ----
+    private bool _panning;
+    private Point _panStart;
+    private double _panH, _panV;
+    private void OnPanDown(object sender, MouseButtonEventArgs e)
     {
-        _tbDrag = false; ToolBar.ReleaseMouseCapture();
+        if (e.ChangedButton != MouseButton.Middle) return;
+        _panning = true; _panStart = e.GetPosition(Scroller);
+        _panH = Scroller.HorizontalOffset; _panV = Scroller.VerticalOffset;
+        Scroller.CaptureMouse(); e.Handled = true;
+    }
+    private void OnPanMove(object sender, MouseEventArgs e)
+    {
+        if (!_panning) return;
+        var p = e.GetPosition(Scroller);
+        Scroller.ScrollToHorizontalOffset(Math.Max(0, _panH - (p.X - _panStart.X)));
+        Scroller.ScrollToVerticalOffset(Math.Max(0, _panV - (p.Y - _panStart.Y)));
+    }
+    private void OnPanUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_panning) return;
+        _panning = false; Scroller.ReleaseMouseCapture(); e.Handled = true;
+    }
+    /// <summary>이동해서 벗어난 위치를 가운데로 되돌림 (배율은 그대로).</summary>
+    private void CenterView()
+    {
+        Scroller.ScrollToHorizontalOffset(Math.Max(0, (Scroller.ExtentWidth - Scroller.ViewportWidth) / 2));
+        Scroller.ScrollToVerticalOffset(Math.Max(0, (Scroller.ExtentHeight - Scroller.ViewportHeight) / 2));
     }
 
     // ---- mouse ----
     private void OnDown(object sender, MouseButtonEventArgs e)
     {
+        // 세 번 클릭 → 이동했던 위치를 가운데로 되돌림
+        if (e.ClickCount == 3) { CenterView(); e.Handled = true; return; }
+        // 휠로 확대/축소 후 더블클릭 → 100%로 복귀 (가운데 기준)
+        if (e.ClickCount == 2 && _zoomTargetPct != 100)
+        {
+            _zoomAnchor = new Point(Margin + _dispW / 2, Margin + _dispH / 2);
+            SetZoomTarget(100);
+            e.Handled = true;
+            return;
+        }
         _start = e.GetPosition(Surface);
         GrowRightBottom(_start.X, _start.Y);
         if (_tool == "select") { SelectDown(e, _start); return; }
@@ -998,6 +1083,31 @@ public partial class AnnotationWindow : Window
         Surface.Children.Insert(Surface.Children.IndexOf(BaseImage) + 1, _spotlight);   // 이미지 위, 다른 주석 아래
     }
 
+    /// <summary>이미지 가장자리 띠의 평균 밝기로 어두운지 판단 (작게 줄여서 샘플링). 실패하면 어둡다고 봄.</summary>
+    private static bool EdgeIsDark(BitmapSource src)
+    {
+        try
+        {
+            const int N = 48;
+            var scaled = new TransformedBitmap(src, new ScaleTransform((double)N / src.PixelWidth, (double)N / src.PixelHeight));
+            var conv = new FormatConvertedBitmap(scaled, PixelFormats.Bgra32, null, 0);
+            int w = conv.PixelWidth, h = conv.PixelHeight;
+            var px = new byte[w * h * 4];
+            conv.CopyPixels(px, w * 4, 0);
+            double sum = 0; int cnt = 0;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (x > 2 && x < w - 3 && y > 2 && y < h - 3) continue;   // 가장자리 띠만
+                    int i = (y * w + x) * 4;
+                    sum += 0.114 * px[i] + 0.587 * px[i + 1] + 0.299 * px[i + 2];
+                    cnt++;
+                }
+            return cnt > 0 && sum / cnt < 110;
+        }
+        catch { return true; }
+    }
+
     private void RebuildSpotlight()
     {
         if (_spotlight == null) return;
@@ -1029,6 +1139,14 @@ public partial class AnnotationWindow : Window
     }
 
     private RenderTargetBitmap RenderComposite()
+    {
+        var clip = BaseImage.Clip;
+        BaseImage.Clip = null;   // 둥근 모서리는 화면용 — 저장 결과는 사각형 그대로
+        try { return RenderCompositeCore(); }
+        finally { BaseImage.Clip = clip; }
+    }
+
+    private RenderTargetBitmap RenderCompositeCore()
     {
         // 이미지(자르기 적용) + (밖으로 삐져나간) 주석만 잘라서 원본 해상도 비율로 렌더 — 회색 여백 테두리는 안 붙음
         Deselect(); CancelCropLive();   // 선택 상자·자르기 표시는 결과에 안 들어가게

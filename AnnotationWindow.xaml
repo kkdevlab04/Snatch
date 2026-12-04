@@ -138,6 +138,7 @@ KeyDown="OnKey" PreviewKeyDown="OnPreviewKey" PreviewMouseWheel="OnPreviewWheel"
                 <Grid.RowDefinitions>
                     <RowDefinition Height="34"/>
                     <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <!-- 제목줄 (잡고 끌면 창 이동) -->
@@ -151,16 +152,18 @@ KeyDown="OnKey" PreviewKeyDown="OnPreviewKey" PreviewMouseWheel="OnPreviewWheel"
                                Foreground="#8CFFFFFF" FontSize="12" FontWeight="SemiBold" IsHitTestVisible="False"/>
                 </Grid>
 
-                <!-- 캔버스 (채움) — 하단은 플로팅 툴바 자리 확보 -->
-                <Border Grid.Row="1" Padding="10,0,10,100">
+                <!-- 캔버스 (채움) — 도구 패널은 아래 별도 행이라 이미지와 겹치지 않음 -->
+                <Border Grid.Row="1" Padding="10,0,10,0">
                     <Grid>
-                        <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                            <!-- 보기 확대/축소는 바깥 Grid에만 적용 (Surface 좌표·저장 해상도는 그대로). 작아지면 가운데 정렬 -->
+                        <!-- 스크롤바 숨김: 휠=확대/축소, 가운데 버튼 드래그=이동 -->
+                        <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"
+                                      PreviewMouseDown="OnPanDown" PreviewMouseMove="OnPanMove" PreviewMouseUp="OnPanUp">
+                            <!-- 보기 확대/축소: Surface에 RenderTransform만 적용 (레이아웃 재계산 없음, 매 프레임 가볍게). Zoomer 크기만 맞춰 스크롤 범위 갱신. 작아지면 가운데 정렬 -->
                             <Grid x:Name="Zoomer" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Grid.LayoutTransform><ScaleTransform x:Name="ZoomTx" ScaleX="1" ScaleY="1"/></Grid.LayoutTransform>
                                 <Canvas x:Name="Surface" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Top"
                                         MouseLeftButtonDown="OnDown" MouseMove="OnMove" MouseLeftButtonUp="OnUp"
                                         MouseWheel="OnWheel" ClipToBounds="True">
+                                    <Canvas.RenderTransform><ScaleTransform x:Name="ZoomTx" ScaleX="1" ScaleY="1"/></Canvas.RenderTransform>
                                     <Image x:Name="BaseImage" SnapsToDevicePixels="True"/>
                                 </Canvas>
                             </Grid>
@@ -174,12 +177,11 @@ KeyDown="OnKey" PreviewKeyDown="OnPreviewKey" PreviewMouseWheel="OnPreviewWheel"
                     </Grid>
                 </Border>
 
-                <!-- 도구 플로팅 패널 (하단 중앙) -->
-                <Border x:Name="ToolBar" Grid.Row="1" Background="#F02A2A2E" CornerRadius="14" Padding="8,7"
-                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                <!-- 도구 패널 (사진 프레임 아래 별도 행, 가운데) -->
+                <Border x:Name="ToolBar" Grid.Row="2" Background="#F02A2A2E" CornerRadius="14" Padding="8,7"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,10,0,14"
                         BorderBrush="#1FFFFFFF" BorderThickness="1"
-                        MouseLeftButtonDown="OnToolbarDown" MouseMove="OnToolbarMove" MouseLeftButtonUp="OnToolbarUp">
-                    <Border.RenderTransform><TranslateTransform x:Name="TbTx"/></Border.RenderTransform>
+                        >
                     <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="5" Direction="270" Opacity="0.45" Color="Black"/></Border.Effect>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">

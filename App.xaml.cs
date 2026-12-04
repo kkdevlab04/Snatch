@@ -189,7 +189,6 @@ public partial class App : Application
                 strip.ShowChips = _settings.ShowChips;
                 strip.ShowPreview = _settings.ShowPreview;
                 strip.NoTimeout = _settings.KeepUntilPaste;
-                strip.OnEdit = () => Dispatcher.Invoke(EditLast);
                 strip.SetItems(_queue.ToList());
                 strip.Show();
             }
@@ -198,7 +197,6 @@ public partial class App : Application
                 _queueStrip.ShowChips = _settings.ShowChips;
                 _queueStrip.ShowPreview = _settings.ShowPreview;
                 _queueStrip.NoTimeout = _settings.KeepUntilPaste;
-                _queueStrip.OnEdit = () => Dispatcher.Invoke(EditLast);
                 _queueStrip.SetItems(_queue.ToList());
             }
         }
@@ -299,7 +297,8 @@ public partial class App : Application
         try
         {
             if (capture) Sound.PlayCapture(_settings); else Sound.Play(_settings);
-            new ToastWindow(path, _settings).Show();
+            var toast = new ToastWindow(path, _settings) { OnEdit = OpenEditor };
+            toast.Show();
         }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
@@ -634,8 +633,8 @@ public partial class App : Application
         }
         catch { }
 
-        // 캡처 직후 미니 창 (오른쪽 아래 썸네일: 끌어서 놓기·편집·복사·핀)
-        if (_settings.ShowMiniCard) MiniCardWindow.Present(path, OpenEditor, PinFile);
+        // 캡처하면 바로 편집창 (미니 썸네일 카드는 건너뜀)
+        OpenEditor(path);
     }
 
     private void OpenEditor(string path)
@@ -643,7 +642,7 @@ public partial class App : Application
         if (!System.IO.File.Exists(path)) return;
         _queueStrip?.CloseStrip(); _queueStrip = null;   // 편집기 열면 칩 치움
         try { var w = new AnnotationWindow(path, _settings); w.Show(); w.Activate(); }
-        catch (Exception ex) { Debug.WriteLine(ex); }
+        catch (Exception ex) { LogEx("OpenEditor", ex); }   // 조용히 삼키면 편집창이 안 열려도 원인을 알 수 없음
     }
 
     /// <summary>파일을 화면에 고정(핀).</summary>
@@ -692,7 +691,7 @@ public partial class App : Application
         menu.Items.Add(Item("전체 캡처", _fullHk, CaptureFull));
         menu.Items.Add(Item("스크롤 캡처", _scrollHk, CaptureScroll));
         menu.Items.Add(Sub("마지막 캡처",
-            Item("편집", "Ctrl+`", EditLast),
+            Item("편집", null, EditLast),
             Item("화면에 고정", _pinHk, PinLast),
             Item("글자 읽기 (OCR)", _ocrHk, OcrLast)));
         menu.Items.Add(Sub("고정한 캡처",
