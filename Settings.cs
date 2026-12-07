@@ -38,8 +38,6 @@ public class Settings
     public string? ScreenshotFolder { get; set; } // null = 사진\Screenshots
     public bool CopyToClipboard { get; set; } = true;
     public string ToastPosition { get; set; } = "Right"; // Right | Left | Center | Mouse
-    public bool ClipboardFollow { get; set; } = true;    // (구버전 호환용, 미사용)
-    public int ClipboardFollowMs { get; set; } = 2200;   // (구버전 호환용, 미사용)
     public bool ShowChips { get; set; } = true;          // 커서 옆 미니 썸네일 칩 박스
     public bool ShowPreview { get; set; } = true;        // 캡처/복사 내용 미리보기 박스
     public bool KeepUntilPaste { get; set; } = true;     // 자동 숨김 끄고 붙여넣기(Ctrl+V)까지 유지
