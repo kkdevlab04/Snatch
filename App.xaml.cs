@@ -156,6 +156,25 @@ public partial class App : Application
         try { if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true); } catch { }
     }
 
+    // 스페이스 감지: 키를 가로채지 않고 상태만 봄 (GetAsyncKeyState, 편집창 열기 전용)
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
+    private System.Windows.Threading.DispatcherTimer? _spaceTimer;
+    private DateTime _spaceUntil = DateTime.MinValue;
+    private bool _spaceWasDown;
+    private const int VK_SPACE = 0x20;
+
+    private void PollSpace(object? s, EventArgs e)
+    {
+        bool down = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+        bool edge = down && !_spaceWasDown;
+        _spaceWasDown = down;
+        if (!edge || _lastShotPath == null || DateTime.Now > _spaceUntil) return;
+        // 우리 창(편집창·설정 등)에서 스페이스를 치는 중이면 무시
+        if (System.Windows.Application.Current.Windows.OfType<Window>().Any(w => w.IsActive)) return;
+        _spaceUntil = DateTime.MinValue;   // 캡처 한 번당 한 번만 열기
+        OpenEditor(_lastShotPath);
+    }
+
     /// <summary>큐 안에서 현재 캡처 묶음에 속한 항목(최신순) — 커서 옆 더미 표시용.</summary>
     private List<ClipContent> BurstItems() => _queue.Where(c => c.ImagePath != null && _shotBurst.Contains(c.ImagePath)).ToList();
 
@@ -656,8 +675,14 @@ public partial class App : Application
         }
         catch { }
 
-        // 캡처하면 바로 편집창 — 연속 캡처 묶음은 첫 장만 열고 나머지는 편집창을 띄우지 않음 (필요하면 칩 더블클릭)
-        if (_shotBurst.Count <= 1) OpenEditor(path);
+        // 편집창은 자동으로 안 띄움 — 캡처 후 10초 안에 스페이스를 누르면 마지막 캡처를 연다 (PollSpace)
+        _spaceUntil = DateTime.Now.AddSeconds(10);
+        if (_spaceTimer == null)
+        {
+            _spaceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
+            _spaceTimer.Tick += PollSpace;
+            _spaceTimer.Start();
+        }
     }
 
     private void OpenEditor(string path)
