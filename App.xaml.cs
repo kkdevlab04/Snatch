@@ -595,11 +595,19 @@ public partial class App : Application
 
     private string? _lastShotPath;   // 마지막 캡처 스크린샷 (편집용)
 
+    // 연속 캡처 묶음 (30초 안에 이어지는 캡처끼리 한 묶음, 최대 MaxQueue장)
+    private readonly List<string> _shotBurst = new();
+    private DateTime _lastShotAt = DateTime.MinValue;
+
     private void SaveAndNotify(string? path, int x, int y, int w, int h)
     {
         if (path == null) return;
         _lastShotPath = path;
         WindowAnim.ShutterFlash(x, y, w, h);
+        if ((DateTime.Now - _lastShotAt).TotalSeconds > 30) _shotBurst.Clear();
+        _lastShotAt = DateTime.Now;
+        _shotBurst.Add(path);
+        if (_shotBurst.Count > MaxQueue) _shotBurst.RemoveAt(0);
 
         if (_settings.CopyToClipboard)
         {
@@ -611,7 +619,17 @@ public partial class App : Application
                 bi.UriSource = new Uri(path);
                 bi.EndInit();
                 _clip?.Suppress();   // our clipboard write; we show the preview explicitly below
-                Clipboard.SetImage(bi);
+                if (_shotBurst.Count >= 2)
+                {
+                    // 연속 캡처 묶음: 파일 여러 개(붙여넣기 시 여러 장 첨부) + 최신 이미지(이미지만 받는 앱용)
+                    var data = new System.Windows.DataObject();
+                    var files = new System.Collections.Specialized.StringCollection();
+                    foreach (var f in _shotBurst) if (System.IO.File.Exists(f)) files.Add(f);
+                    data.SetFileDropList(files);
+                    data.SetImage(bi);
+                    Clipboard.SetDataObject(data, true);
+                }
+                else Clipboard.SetImage(bi);
             }
             catch { /* clipboard may be locked */ }
         }

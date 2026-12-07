@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Windows;
+using System.Windows.Media.Animation;
 
 namespace Snatch;
 
@@ -11,6 +12,12 @@ public partial class SettingsWindow : Window
     public SettingsWindow(Settings settings)
     {
         InitializeComponent();
+        // 열 때 짧게 페이드 인 (툭 뜨는 느낌 제거)
+        Opacity = 0;
+        ContentRendered += (_, _) => BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        });
         _settings = settings;
         _snips = _settings.Snippets.Select(s => new Snippet { Trigger = s.Trigger, Text = s.Text }).ToList();
         RefreshList();
