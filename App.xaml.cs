@@ -156,6 +156,9 @@ public partial class App : Application
         try { if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true); } catch { }
     }
 
+    /// <summary>큐 안에서 현재 캡처 묶음에 속한 항목(최신순) — 커서 옆 더미 표시용.</summary>
+    private List<ClipContent> BurstItems() => _queue.Where(c => c.ImagePath != null && _shotBurst.Contains(c.ImagePath)).ToList();
+
     private void EnqueueClip(ClipContent c)
     {
         _queue.Insert(0, c);
@@ -189,6 +192,7 @@ public partial class App : Application
                 strip.ShowChips = _settings.ShowChips;
                 strip.ShowPreview = _settings.ShowPreview;
                 strip.NoTimeout = _settings.KeepUntilPaste;
+                strip.Burst = BurstItems();
                 strip.SetItems(_queue.ToList());
                 strip.Show();
             }
@@ -197,6 +201,7 @@ public partial class App : Application
                 _queueStrip.ShowChips = _settings.ShowChips;
                 _queueStrip.ShowPreview = _settings.ShowPreview;
                 _queueStrip.NoTimeout = _settings.KeepUntilPaste;
+                _queueStrip.Burst = BurstItems();
                 _queueStrip.SetItems(_queue.ToList());
             }
         }
@@ -651,8 +656,8 @@ public partial class App : Application
         }
         catch { }
 
-        // 캡처하면 바로 편집창 (미니 썸네일 카드는 건너뜀)
-        OpenEditor(path);
+        // 캡처하면 바로 편집창 — 연속 캡처 묶음은 첫 장만 열고 나머지는 편집창을 띄우지 않음 (필요하면 칩 더블클릭)
+        if (_shotBurst.Count <= 1) OpenEditor(path);
     }
 
     private void OpenEditor(string path)
