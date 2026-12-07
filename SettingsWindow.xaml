@@ -225,9 +225,14 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="지켜보는 폴더" Style="{StaticResource Label}"/>
-                            <TextBlock x:Name="DlText" Grid.Column="1" Style="{StaticResource Sub}" Margin="16,0,0,0" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="DlText" Grid.Column="1" Style="{StaticResource Sub}" Margin="16,0,0,0"/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button Content="열기" Click="OnOpenDlDir"/>
+                                <Button Content="변경" Click="OnPickDlDir"/>
+                            </StackPanel>
                         </Grid>
                     </Border>
                     <Border Style="{StaticResource Card}">

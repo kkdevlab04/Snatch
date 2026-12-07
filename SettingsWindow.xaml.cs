@@ -140,6 +140,19 @@ public partial class SettingsWindow : Window
 
     private void UpdateYtDirText() => YtDirText.Text = _settings.ResolvedYoutubeDir;
 
+    // 지켜보는 폴더: 저장 버튼을 누르면 적용 (Saved 이벤트에서 감시 폴더 재시작)
+    private void OnPickDlDir(object sender, RoutedEventArgs e)
+    {
+        var picked = InputBox.AskFolder(this, "지켜보는 폴더", _settings.ResolvedDownloads);
+        if (picked != null) { _settings.DownloadsFolder = picked; DlText.Text = _settings.ResolvedDownloads; }
+    }
+
+    private void OnOpenDlDir(object sender, RoutedEventArgs e)
+    {
+        var dir = _settings.ResolvedDownloads;
+        try { System.Diagnostics.Process.Start("explorer.exe", dir); } catch { }
+    }
+
     private void OnPickYtDir(object sender, RoutedEventArgs e)
     {
         var picked = InputBox.AskFolder(this, "유튜브 다운로드 폴더", _settings.ResolvedYoutubeDir);
