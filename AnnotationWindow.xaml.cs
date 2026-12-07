@@ -59,7 +59,6 @@ public partial class AnnotationWindow : Window
     private Button[] _toolBtns = null!;
     private static bool Ctrl => Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
     private static bool Shift => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-    private bool _escArmed;            // ESC 두 번 확인
     private TextAlignment _align = TextAlignment.Left;
     private ShapePath? _spotlight;         // single dim overlay, multiple bright holes
     private readonly List<Rect> _holes = new();
@@ -1247,18 +1246,14 @@ public partial class AnnotationWindow : Window
         bool ctrl = Ctrl;
         bool inText = e.OriginalSource is TextBox;
         if (e.Key == Key.Escape && _cropLive != null) { CancelCropLive(); SelectTool(_toolBeforeCrop); return; }
-        if (e.Key == Key.Escape && _sel != null && !inText) { Deselect(); return; }
         if (e.Key == Key.Enter && _cropLive != null && !inText) { ApplyCrop(); return; }
         bool shiftKey = Shift;
         if (ctrl && (e.Key == Key.Y || (e.Key == Key.Z && shiftKey))) { OnRedo(this, new RoutedEventArgs()); return; }
         if (e.Key == Key.Escape)
         {
-            if (_escArmed) { Close(); return; }
-            _escArmed = true;
-            FlashToast("한 번 더 ESC = 닫기");
-            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
-            t.Tick += (_, _) => { t.Stop(); _escArmed = false; };
-            t.Start();
+            if (inText) return;   // 글자 입력 중 ESC는 입력 확정만 (텍스트 상자가 처리)
+            Close();              // ESC 한 번 = 편집창 닫기
+            return;
         }
         else if (ctrl && e.Key == Key.Z) OnUndo(this, new RoutedEventArgs());
         else if (ctrl && e.Key == Key.C) OnCopy(this, new RoutedEventArgs());
