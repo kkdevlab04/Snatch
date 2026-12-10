@@ -68,7 +68,8 @@ public partial class AnnotationWindow : Window
     // ---- 실행취소/다시실행: 모든 편집(추가·이동·크기·삭제·색·자동도형·자르기)을 명령으로 쌓는다 ----
     private sealed record EditCmd(Action Undo, Action Redo);
     private readonly Stack<EditCmd> _undo = new(), _redo = new();
-    private void Push(EditCmd c) { _undo.Push(c); _redo.Clear(); }
+    private bool _dirty;               // 저장 안 된 편집이 있는지 (닫을 때 확인용)
+    private void Push(EditCmd c) { _undo.Push(c); _redo.Clear(); _dirty = true; }
 
     /// <summary>이미 parent에 들어간 요소들을 "추가" 명령으로 기록.</summary>
     private void PushAdded(Panel parent, params UIElement[] els)
@@ -515,6 +516,13 @@ public partial class AnnotationWindow : Window
         LocationChanged += (_, _) => PlaceToolWindow();
         SizeChanged += (_, _) => PlaceToolWindow();
         Closed += (_, _) => _toolWin?.Close();
+        // ESC·X 버튼 모두 여기서 막음: 저장 안 된 편집이 있으면 확인 (실수로 닫아 작업 날리는 것 방지)
+        Closing += (_, e) =>
+        {
+            if (_dirty && System.Windows.MessageBox.Show(this, "저장하지 않은 편집 내용이 있어요. 닫을까요?", "캡처 편집",
+                    System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes)
+                e.Cancel = true;
+        };
         PlaceToolWindow();
     }
 
@@ -1223,6 +1231,7 @@ public partial class AnnotationWindow : Window
             var enc = new PngBitmapEncoder();
             enc.Frames.Add(BitmapFrame.Create(RenderComposite()));
             using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write)) enc.Save(fs);
+            _dirty = false;
             MetaFlash("저장: " + Path.GetFileName(dest));
         }
         catch (Exception ex) { MetaFlash("저장 실패: " + ex.Message); }

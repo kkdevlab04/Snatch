@@ -165,10 +165,11 @@ public partial class App : Application
 
     private void PollSpace(object? s, EventArgs e)
     {
+        if (DateTime.Now > _spaceUntil) { _spaceTimer?.Stop(); return; }   // 창 끝나면 타이머도 멈춤
         bool down = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
         bool edge = down && !_spaceWasDown;
         _spaceWasDown = down;
-        if (!edge || _lastShotPath == null || DateTime.Now > _spaceUntil) return;
+        if (!edge || _lastShotPath == null) return;
         // 우리 창(편집창·설정 등)에서 스페이스를 치는 중이면 무시
         if (System.Windows.Application.Current.Windows.OfType<Window>().Any(w => w.IsActive)) return;
         _spaceUntil = DateTime.MinValue;   // 캡처 한 번당 한 번만 열기
@@ -504,6 +505,7 @@ public partial class App : Application
     private void ClearQueue()
     {
         _queue.Clear();
+        _shotBurst.Clear();   // 비운 캡처가 다음 붙여넣기에 다시 섞이지 않게
         SyncQueueUi();
     }
 
@@ -673,16 +675,16 @@ public partial class App : Application
             thumb.Freeze();
             EnqueueClip(new ClipContent { Image = thumb, ImagePath = path });
         }
-        catch { }
+        catch (Exception ex) { LogEx("EnqueueThumb", ex); }   // 조용히 삼키면 캡처가 큐에서 빠진 이유를 알 수 없음
 
-        // 편집창은 자동으로 안 띄움 — 캡처 후 10초 안에 스페이스를 누르면 마지막 캡처를 연다 (PollSpace)
-        _spaceUntil = DateTime.Now.AddSeconds(10);
+        // 편집창은 자동으로 안 띄움 — 캡처 후 3초 안에 스페이스를 누르면 마지막 캡처를 연다 (PollSpace)
+        _spaceUntil = DateTime.Now.AddSeconds(3);
         if (_spaceTimer == null)
         {
             _spaceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
             _spaceTimer.Tick += PollSpace;
-            _spaceTimer.Start();
         }
+        _spaceTimer.Start();
     }
 
     private void OpenEditor(string path)
