@@ -19,7 +19,7 @@ public class HistoryItem
 /// <summary>Persistent clipboard history: %APPDATA%\Snatch\history (index.json + image files).</summary>
 public class ClipHistory
 {
-    public const int Max = 500;
+    public const int Max = 100;
 
     private static string Dir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Snatch", "history");
