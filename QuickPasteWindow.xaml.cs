@@ -35,12 +35,15 @@ public partial class QuickPasteWindow : Window
     private static readonly Brush RowSelected = new SolidColorBrush(Color.FromArgb(0x55, 0x0A, 0x84, 0xFF));
     private static readonly Brush Blue = new SolidColorBrush(Color.FromRgb(0x0A, 0x84, 0xFF));
 
-    public QuickPasteWindow(List<HistoryItem> items, Action<HistoryItem> onPick, Action<List<HistoryItem>> onPickMany)
+    private readonly Action _onOpenAll;
+
+    public QuickPasteWindow(List<HistoryItem> items, Action<HistoryItem> onPick, Action<List<HistoryItem>> onPickMany, Action onOpenAll)
     {
         InitializeComponent();
         _items = items;
         _onPick = onPick;
         _onPickMany = onPickMany;
+        _onOpenAll = onOpenAll;
         Build();
         Loaded += OnLoaded;
     }
@@ -53,6 +56,10 @@ public partial class QuickPasteWindow : Window
             int label = (i + 1) % 10;   // 1..9, 0
             Rows.Children.Add(MakeRow(_items[i], label, idx));
         }
+        // 맨 아래: 전체 히스토리 창 (검색·필터 포함)
+        var all = new Button { Content = "전체 보기 ▸", Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(6, 4, 6, 4), Cursor = Cursors.Hand };
+        all.Click += (_, _) => _onOpenAll();
+        Rows.Children.Add(all);
         Refresh();
     }
 
@@ -175,7 +182,7 @@ public partial class QuickPasteWindow : Window
     }
 
     /// <summary>머리말에 이 창을 여는 단축키 표시 (예: Alt+V).</summary>
-    public void SetHotkeyLabel(string hk) { if (!string.IsNullOrEmpty(hk) && hk != "(없음)") Header.Text = $"붙여넣기 — 숫자 키  ·  {hk}"; }
+    public void SetHotkeyLabel(string hk) { if (!string.IsNullOrEmpty(hk) && hk != "(없음)") Header.Text = $"복사 — 클릭 또는 숫자 키  ·  {hk}"; }
 
     private void CancelSingle() { _singleTimer?.Stop(); _singleTimer = null; }
 

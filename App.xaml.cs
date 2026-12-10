@@ -432,8 +432,8 @@ public partial class App : Application
         if (_quick != null) { try { _quick.Close(); } catch { } _quick = null; return; }
         if (_history.Items.Count == 0) return;
         _prevFocus = GetForegroundWindow();
-        var top = _history.Items.Take(10).ToList();
-        var w = new QuickPasteWindow(top, PasteHistory, PasteHistoryMany);
+        var top = _history.Items.Take(6).ToList();   // Alt+V는 최근 6개만, 나머지는 '전체 보기'
+        var w = new QuickPasteWindow(top, CopyHistoryItem, PasteHistoryMany, ShowFullHistory);
         w.SetHotkeyLabel(_histHk);
         w.Closed += (_, _) => { if (ReferenceEquals(_quick, w)) _quick = null; };
         _quick = w;
@@ -444,11 +444,29 @@ public partial class App : Application
     {
         if (_historyWin != null) { try { _historyWin.Close(); } catch { } _historyWin = null; return; }
         _prevFocus = GetForegroundWindow();   // 붙여넣을 대상 앱 기억
-        var win = new HistoryWindow(_history, PasteHistory);
+        var win = new HistoryWindow(_history, CopyHistoryItem);
         win.Closed += (_, _) => { if (ReferenceEquals(_historyWin, win)) _historyWin = null; };
         _historyWin = win;
         win.Show();
         win.Activate();
+    }
+
+    /// <summary>Alt+V 목록 하단 '전체 보기' → 빠른 목록을 닫고 전체 히스토리(검색 포함) 열기.</summary>
+    private void ShowFullHistory()
+    {
+        try { _quick?.Close(); } catch { }
+        _quick = null;
+        if (_historyWin == null) ToggleHistory();
+    }
+
+    /// <summary>Alt+V 목록에서 클릭 → 클립보드에만 복사 (자동 붙여넣기 없음, 직접 Ctrl+V).</summary>
+    private void CopyHistoryItem(HistoryItem item)
+    {
+        var clip = ClipHistory.ToClip(item);
+        try { _quick?.Close(); } catch { }
+        _quick = null;
+        try { _clip?.Suppress(); SetClipboard(clip); }
+        catch (Exception ex) { LogEx("CopyHistory", ex); }
     }
 
     private void PasteHistory(HistoryItem item)
