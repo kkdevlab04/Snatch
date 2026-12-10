@@ -161,12 +161,13 @@ public partial class App : Application
     private System.Windows.Threading.DispatcherTimer? _spaceTimer;
     private DateTime _spaceUntil = DateTime.MinValue;
     private bool _spaceWasDown;
-    private const int VK_SPACE = 0x20;
+    private const int VK_SPACE = 0x20, VK_F2 = 0x71;
 
     private void PollSpace(object? s, EventArgs e)
     {
         if (DateTime.Now > _spaceUntil) { _spaceTimer?.Stop(); return; }   // 창 끝나면 타이머도 멈춤
-        bool down = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+        if (_settings.EditKey == "Off") return;
+        bool down = (GetAsyncKeyState(_settings.EditKey == "F2" ? VK_F2 : VK_SPACE) & 0x8000) != 0;
         bool edge = down && !_spaceWasDown;
         _spaceWasDown = down;
         if (!edge || _lastShotPath == null) return;
@@ -457,9 +458,12 @@ public partial class App : Application
     /// <summary>Alt+V 목록에서 클릭 → 클립보드에만 복사 (자동 붙여넣기 없음, 직접 Ctrl+V).</summary>
     private void CopyHistoryItem(HistoryItem item)
     {
+        if (_settings.QuickPasteAfterCopy) { PasteHistory(item); return; }   // 옵션 켜짐: 복사 후 바로 붙여넣기
         var clip = ClipHistory.ToClip(item);
         try { _quick?.Close(); } catch { }
         _quick = null;
+        try { _historyWin?.Close(); } catch { }
+        _historyWin = null;
         try { _clip?.Suppress(); SetClipboard(clip); }
         catch (Exception ex) { LogEx("CopyHistory", ex); }
     }
@@ -771,6 +775,9 @@ public partial class App : Application
         menu.Items.Add(new WinForms.ToolStripSeparator());
         menu.Items.Add(Item("빠른 붙여넣기", _histHk, QuickHistory));
         menu.Items.Add(Item("서식 없이 붙여넣기", _plainHk, PlainPaste));
+        var recent = new WinForms.ToolStripMenuItem("최근 복사");   // 펼칠 때마다 최신 5개로 채움
+        recent.DropDownOpening += (_, _) => FillRecent(recent);
+        menu.Items.Add(recent);
         menu.Items.Add(Item("클립보드 기록 보기", null, ToggleHistory));
         menu.Items.Add(Item("대기 중인 복사 비우기", null, ClearQueue));
         menu.Items.Add(new WinForms.ToolStripSeparator());
@@ -815,6 +822,25 @@ public partial class App : Application
         var ytItem = new WinForms.ToolStripMenuItem("유튜브 링크 자동 다운로드") { Checked = _settings.YoutubeDownload, CheckOnClick = true };
         ytItem.CheckedChanged += (_, _) => { _settings.YoutubeDownload = ytItem.Checked; _settings.Save(); };
         opts.DropDownItems.Add(ytItem);
+
+        var qpItem = new WinForms.ToolStripMenuItem("복사 후 바로 붙여넣기 (Alt+V 목록)") { Checked = _settings.QuickPasteAfterCopy, CheckOnClick = true };
+        qpItem.CheckedChanged += (_, _) => { _settings.QuickPasteAfterCopy = qpItem.Checked; _settings.Save(); };
+        opts.DropDownItems.Add(qpItem);
+
+        var editKeyMenu = new WinForms.ToolStripMenuItem("편집창 여는 키");
+        var keyItems = new List<WinForms.ToolStripMenuItem>();
+        foreach (var (val, label) in new[] { ("Space", "스페이스 (기본)"), ("F2", "F2"), ("Off", "끄기") })
+        {
+            var mi = new WinForms.ToolStripMenuItem(label) { Tag = val, Checked = _settings.EditKey == val };
+            mi.Click += (_, _) =>
+            {
+                _settings.EditKey = val; _settings.Save();
+                foreach (var o in keyItems) o.Checked = (string)o.Tag! == val;
+            };
+            keyItems.Add(mi);
+            editKeyMenu.DropDownItems.Add(mi);
+        }
+        opts.DropDownItems.Add(editKeyMenu);
         menu.Items.Add("설정…", null, (_, _) => OpenSettings());
         menu.Items.Add("다운로드 폴더 열기", null, (_, _) =>
         {
@@ -827,6 +853,36 @@ public partial class App : Application
 
         _tray.ShowBalloonTip(4000, "Snatch + 캡처",
             $"영역 {_regionHk} · 전체 {_fullHk} · 히스토리 {_histHk}", WinForms.ToolTipIcon.Info);
+    }
+
+    /// <summary>트레이 '최근 복사' — 최신 5개를 누르면 클립보드에 복사 (자동 붙여넣기 없음).</summary>
+    private void FillRecent(WinForms.ToolStripMenuItem parent)
+    {
+        parent.DropDownItems.Clear();
+        var items = _history.Items.Take(5).ToList();
+        if (items.Count == 0)
+        {
+            parent.DropDownItems.Add(new WinForms.ToolStripMenuItem("(기록 없음)") { Enabled = false });
+            return;
+        }
+        foreach (var it in items)
+        {
+            var label = it.Kind switch
+            {
+                "image" => $"이미지 · {it.Time:HH:mm}",
+                "color" => $"색 {it.ColorHex}",
+                _ => ShortText(it.Text),
+            };
+            var mi = new WinForms.ToolStripMenuItem(label);
+            mi.Click += (_, _) => Dispatcher.Invoke(() => CopyHistoryItem(it));
+            parent.DropDownItems.Add(mi);
+        }
+    }
+
+    private static string ShortText(string? s)
+    {
+        var t = (s ?? "").Trim().Replace("\r", " ").Replace("\n", " ");
+        return t.Length > 28 ? t[..28] + "…" : t;
     }
 
     private static Icon LoadTrayIcon()

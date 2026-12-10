@@ -146,6 +146,9 @@ public partial class QuickPasteWindow : Window
 
     private void OnLoaded(object? s, RoutedEventArgs e)
     {
+        // 페이드 인 (빠른 목록 열림을 부드럽게)
+        Opacity = 0;
+        BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
         var hwnd = new WindowInteropHelper(this).Handle;
         double dpiX = 1, dpiY = 1;
         if (PresentationSource.FromVisual(this)?.CompositionTarget is { } ct) { dpiX = ct.TransformToDevice.M11; dpiY = ct.TransformToDevice.M22; }

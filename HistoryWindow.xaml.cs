@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Snatch;
 
@@ -24,6 +25,9 @@ public partial class HistoryWindow : Window
         RowsList.ItemTemplate = dt;
         Refresh();
         Loaded += (_, _) => SearchBox.Focus();
+        // 살짝 페이드 인 (편집창·설정창과 같은 느낌)
+        Opacity = 0;
+        ContentRendered += (_, _) => BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
     }
 
     private string _filter = "all";
@@ -48,6 +52,7 @@ public partial class HistoryWindow : Window
             .ToList();
 
         RowsList.ItemsSource = list;
+        if (list.Count > 0) RowsList.SelectedIndex = 0;   // 검색 후 Enter = 맨 위 항목 복사
 
         // 필터 버튼 하이라이트
         var act = new SolidColorBrush(Color.FromRgb(0x2D, 0x6C, 0xDF));
@@ -158,7 +163,23 @@ public partial class HistoryWindow : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) Close();
+        if (e.Key == Key.Escape) { Close(); return; }
+        if (e.Key == Key.Down) { e.Handled = true; MoveSelection(+1); return; }
+        if (e.Key == Key.Up) { e.Handled = true; MoveSelection(-1); return; }
+        if (e.Key == Key.Enter && RowsList.SelectedItem is HistoryItem it)
+        {
+            e.Handled = true;
+            _onPick(it);   // 선택 항목 복사 (창 닫기는 onPick 쪽에서 처리)
+        }
+    }
+
+    private void MoveSelection(int delta)
+    {
+        int n = RowsList.Items.Count;
+        if (n == 0) return;
+        int i = Math.Clamp(RowsList.SelectedIndex + delta, 0, n - 1);
+        RowsList.SelectedIndex = i;
+        RowsList.ScrollIntoView(RowsList.Items[i]);
     }
 }
 

@@ -78,6 +78,8 @@ public partial class QueueStrip : Window
         // 칩 박스 (미니 썸네일) — 길게 유지
         if (has && ShowChips)
         {
+            if (ChipBox.Visibility != Visibility.Visible)   // 칩이 새로 나타날 때만 페이드 인
+                ChipBox.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
             ChipBox.Visibility = Visibility.Visible;
             _chipTimer.Stop();
             if (!NoTimeout) _chipTimer.Start();
