@@ -62,15 +62,11 @@ public partial class QueueStrip : Window
     public bool ShowPreview { get; set; } = true;
     /// <summary>true = never auto-hide; the app closes the strip when a paste happens.</summary>
     public bool NoTimeout { get; set; }
-    /// <summary>연속 캡처 묶음(최신순). 2장 이상이면 칩 대신 겹친 카드 더미 + 장수로 표시.</summary>
-    public IReadOnlyList<ClipContent> Burst { get; set; } = Array.Empty<ClipContent>();
-
     /// <summary>Rebuild the chips + newest-item preview from the queue (newest = leftmost).</summary>
     public void SetItems(IReadOnlyList<ClipContent> items)
     {
         Tiles.Children.Clear();
-        if (Burst.Count >= 2) Tiles.Children.Add(MakeDeck(Burst));
-        else for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < items.Count; i++)
             Tiles.Children.Add(MakeTile(items[i]));
 
         bool has = items.Count > 0;
@@ -106,36 +102,6 @@ public partial class QueueStrip : Window
             PreviewBox.Visibility = Visibility.Collapsed;
             _previewTimer.Stop();
         }
-    }
-
-    /// <summary>겹쳐 쌓인 카드 더미 (최신이 맨 위·왼쪽 위, 오래된 것은 아래·오른쪽으로 비죽) + 장수 배지.</summary>
-    private UIElement MakeDeck(IReadOnlyList<ClipContent> list)
-    {
-        const int Card = 46, Step = 7;
-        int n = Math.Min(list.Count, 4);   // 겹쳐 보이는 건 최대 4장
-        var deck = new Grid { Width = Card + Step * (n - 1), Height = Card + Step * (n - 1), Margin = new Thickness(0, 0, 3, 0) };
-        for (int i = n - 1; i >= 0; i--)   // 오래된 것부터 그려서 최신이 위에 옴
-        {
-            if (list[i].Image is not { } img) continue;
-            var im = new Image { Source = img, Stretch = Stretch.UniformToFill, Width = Card - 2, Height = Card - 2 };
-            RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality);
-            deck.Children.Add(new Border
-            {
-                Width = Card, Height = Card, CornerRadius = new CornerRadius(5), ClipToBounds = true,
-                Margin = new Thickness(Step * i, Step * i, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x88, 0xFF, 0xFF, 0xFF)), BorderThickness = new Thickness(1),
-                Child = im,
-            });
-        }
-        deck.Children.Add(new Border   // 장수 배지 (맨 위)
-        {
-            Background = new SolidColorBrush(Color.FromRgb(0x33, 0xFF, 0x33)), CornerRadius = new CornerRadius(9),
-            Padding = new Thickness(6, 1, 6, 1), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, -6, -6, 0),
-            Child = new TextBlock { Text = $"{list.Count}장", Foreground = Brushes.Black, FontSize = 11, FontWeight = FontWeights.Bold },
-        });
-        return deck;
     }
 
     private static Brush HexBrush(string hex)

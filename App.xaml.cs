@@ -176,9 +176,6 @@ public partial class App : Application
         OpenEditor(_lastShotPath);
     }
 
-    /// <summary>큐 안에서 현재 캡처 묶음에 속한 항목(최신순) — 커서 옆 더미 표시용.</summary>
-    private List<ClipContent> BurstItems() => _queue.Where(c => c.ImagePath != null && _shotBurst.Contains(c.ImagePath)).ToList();
-
     private void EnqueueClip(ClipContent c)
     {
         _queue.Insert(0, c);
@@ -212,7 +209,6 @@ public partial class App : Application
                 strip.ShowChips = _settings.ShowChips;
                 strip.ShowPreview = _settings.ShowPreview;
                 strip.NoTimeout = _settings.KeepUntilPaste;
-                strip.Burst = BurstItems();
                 strip.SetItems(_queue.ToList());
                 strip.Show();
             }
@@ -221,7 +217,6 @@ public partial class App : Application
                 _queueStrip.ShowChips = _settings.ShowChips;
                 _queueStrip.ShowPreview = _settings.ShowPreview;
                 _queueStrip.NoTimeout = _settings.KeepUntilPaste;
-                _queueStrip.Burst = BurstItems();
                 _queueStrip.SetItems(_queue.ToList());
             }
         }
