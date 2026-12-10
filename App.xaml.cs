@@ -754,7 +754,15 @@ public partial class App : Application
             return m;
         }
 
-        var menu = new WinForms.ContextMenuStrip();
+        // 트레이 메뉴 전체(하위 메뉴 포함)를 앱 톤으로 — 이 앱은 WinForms 메뉴를 트레이에서만 씀
+        WinForms.ToolStripManager.Renderer = new TrayMenuRenderer();
+        var menu = new WinForms.ContextMenuStrip
+        {
+            BackColor = Color.FromArgb(0x1E, 0x1E, 0x24),
+            ForeColor = Color.FromArgb(0xE6, 0xE8, 0xEC),
+            Font = new Font("Segoe UI", 9.5f),
+            ShowImageMargin = false,
+        };
         menu.Items.Add(Item("영역 캡처", _regionHk, CaptureRegion));
         menu.Items.Add(Item("전체 캡처", _fullHk, CaptureFull));
         menu.Items.Add(Item("스크롤 캡처", _scrollHk, CaptureScroll));
