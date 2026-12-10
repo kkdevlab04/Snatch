@@ -516,13 +516,8 @@ public partial class AnnotationWindow : Window
         LocationChanged += (_, _) => PlaceToolWindow();
         SizeChanged += (_, _) => PlaceToolWindow();
         Closed += (_, _) => _toolWin?.Close();
-        // ESC·X 버튼 모두 여기서 막음: 저장 안 된 편집이 있으면 확인 (실수로 닫아 작업 날리는 것 방지)
-        Closing += (_, e) =>
-        {
-            if (_dirty && System.Windows.MessageBox.Show(this, "저장하지 않은 편집 내용이 있어요. 닫을까요?", "캡처 편집",
-                    System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes)
-                e.Cancel = true;
-        };
+        // ESC·X 버튼 공통: 저장 안 된 편집이 있으면 확인 없이 그냥 저장하고 닫음
+        Closing += (_, _) => { if (_dirty) OnSave(this, new RoutedEventArgs()); };
         PlaceToolWindow();
     }
 
