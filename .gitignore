@@ -2,3 +2,7 @@ bin/
 obj/
 dist/
 *.user
+
+# 자율 루프 깃발 파일 (전역 규칙 15장)
+loop-active.flag
+loop-stop.flag
