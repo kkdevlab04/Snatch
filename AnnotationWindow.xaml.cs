@@ -77,6 +77,34 @@ public partial class AnnotationWindow : Window
         Push(new EditCmd(
             () => { foreach (var el in els) parent.Children.Remove(el); Deselect(); },
             () => { foreach (var el in els) if (!parent.Children.Contains(el)) parent.Children.Add(el); }));
+        Rect box = Rect.Empty;
+        foreach (var el in els)
+        {
+            try { var b = VisualTreeHelper.GetDescendantBounds(el); if (!b.IsEmpty) box.Union(el.TransformToAncestor(Surface).TransformBounds(b)); }
+            catch { }
+        }
+        RecordOp(box, _tool);
+    }
+
+    // 번들 기록 (hex 구조): 드래그 중 점과 시각을 모으고, 커밋 때 세션에 넘김
+    private readonly AnnotationSession _session = new();
+    private readonly List<(Point p, long t)> _opPts = new();
+    private long _opT0 = -1;
+    private readonly Dictionary<EditCmd, int> _opOf = new(ReferenceEqualityComparer.Instance);   // 실행 취소 명령 → 획 번호
+    private Point _lastOrigin;   // 마지막 RenderComposite의 원본 px 기준 왼쪽 위
+    private Point ToImg(Point s) => new((s.X - Margin) * _origW / _dispW, (s.Y - Margin) * _origH / _dispH);
+    private Rect ToImgRect(Rect r) => new(ToImg(r.TopLeft), ToImg(r.BottomRight));
+
+    /// <summary>방금 커밋한 주석 한 건을 기록. 호출 시점엔 Push 직후여야 실행 취소와 연결됨.</summary>
+    private void RecordOp(Rect surfaceBox, string tool)
+    {
+        long t1 = _session.Now;
+        long t0 = _opT0 >= 0 ? _opT0 : t1;
+        var pts = _opPts.Select(q => (ToImg(q.p), q.t)).ToList();
+        var img = RenderComposite();
+        int si = _session.Add(tool, t0, t1, ToImgRect(surfaceBox), pts, img, _lastOrigin);
+        if (_undo.Count > 0) _opOf[_undo.Peek()] = si;
+        _opT0 = -1; _opPts.Clear();
     }
 
     // 여러 조각으로 된 주석(화살표 선+촉, 콜아웃 선+점+칩)은 선택할 때 한 덩어리로
@@ -151,6 +179,10 @@ public partial class AnnotationWindow : Window
         BaseImage.Clip = new RectangleGeometry(new Rect(0, 0, _dispW, _dispH), 8, 8);
 
         MinWidth = 640; MinHeight = 420;
+        // 기록 시간 표시 (첫 도형 기준 0초부터)
+        var recTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        recTimer.Tick += (_, _) => { if (_session.Started) Title = $"캡처 편집 — 기록 {_session.Now / 1000.0:0.0}초"; };
+        recTimer.Start();
         // 처음엔 이미지가 화면 가운데 오게 스크롤 (여백 140px은 축소하거나 스크롤하면 보임)
         Loaded += (_, _) =>
         {
@@ -163,7 +195,8 @@ public partial class AnnotationWindow : Window
         foreach (var b in _toolBtns) AttachDefaultMenu(b);
 
         BuildSwatches();
-        PenAutoChk.IsChecked = _settings.PenAutoShape;
+        PenAutoChk.IsChecked = true;   // 펜 자동 정리 기본 켬 (선을 도형으로 깔끔하게)
+        _settings.PenAutoShape = true;
         SelectWidth(3);
         SetFont(12);
         BtnAL.Content = AlignIcon(HorizontalAlignment.Left);
@@ -349,7 +382,7 @@ public partial class AnnotationWindow : Window
         if (t != "crop") CancelCropLive();
         if (t != "select") Deselect();
         _tool = t;
-        Surface.Cursor = t switch { "select" => Cursors.Arrow, "crop" => Cursors.Cross, _ => null };
+        Surface.Cursor = ToolCursor.For(t);   // 도구 아이콘 모양의 마우스 포인터 (선택은 기본 화살표)
         Mark(BtnSel, t == "select");
         Mark(BtnCrop, t == "crop");
         foreach (var btn in _toolBtns) Mark(btn, (string)btn.Tag == t);
@@ -586,6 +619,8 @@ public partial class AnnotationWindow : Window
         }
         _start = e.GetPosition(Surface);
         GrowRightBottom(_start.X, _start.Y);
+        _session.Start();   // 첫 도형을 누른 순간이 0초
+        _opT0 = _session.Now; _opPts.Clear(); _opPts.Add((_start, _opT0));
         if (_tool == "select") { SelectDown(e, _start); return; }
         if (_tool == "crop") { CropDown(e, _start); return; }
         if (_tool == "callout") _start = SnapToAnnotation(_start, out _calloutHost);   // 콜아웃 점을 근처 도형·선에 붙임 (붙은 도형 기억)
@@ -615,6 +650,7 @@ public partial class AnnotationWindow : Window
                 StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             };
             pl.Points.Add(_start);
+            _lazy = _start;   // 손떨림 안정화 시작점
             _live = pl;
             Surface.Children.Add(pl);
         }
@@ -645,6 +681,7 @@ public partial class AnnotationWindow : Window
         var raw = e.GetPosition(Surface);
         GrowRightBottom(raw.X, raw.Y);
         var p = Clamp(raw);
+        if (_opPts.Count < 5000 && (_opPts[^1].p - p).Length >= 1) _opPts.Add((p, _session.Now));
 
         if (_tool == "blur")
         {
@@ -662,7 +699,7 @@ public partial class AnnotationWindow : Window
         else if ((_tool is "pen" or "xmark") && _live is Polyline pl)
         {
             if (Shift) pl.Points = new PointCollection { _start, p };   // 직선
-            else pl.Points.Add(p);                                       // 자유곡선
+            else { var q = Stabilize(p); if (pl.Points[^1] != q) pl.Points.Add(q); }   // 자유곡선 (손떨림 안정화)
         }
         else if (_tool == "arrow" && _live is Line ln)
         {
@@ -737,6 +774,7 @@ public partial class AnnotationWindow : Window
         }
         else if (_tool == "pen" && _live is Polyline pp)
         {
+            if (pp.Points.Count > 0 && (pp.Points[^1] - p).Length > 0.5) pp.Points.Add(p);   // 안정화로 뒤처진 끝점을 마지막에 맞춤
             // 시작점·끝점 거리로 판단하면 닫힌 작은 원이 지워짐 → 실제로 그은 길이로 판단 (제자리 클릭만 버림)
             if (pp.Points.Count < 2 || PathLen(pp.Points) < 2) Surface.Children.Remove(pp);
             else
@@ -750,9 +788,13 @@ public partial class AnnotationWindow : Window
         {
             var h = _holes[^1];
             if (h.Width < 6 || h.Height < 6) { _holes.RemoveAt(_holes.Count - 1); RebuildSpotlight(); }
-            else Push(new EditCmd(   // undo = 이 구멍 제거
-                () => { _holes.Remove(h); RebuildSpotlight(); },
-                () => { EnsureSpotlight(); _holes.Add(h); RebuildSpotlight(); }));
+            else
+            {
+                Push(new EditCmd(   // undo = 이 구멍 제거
+                    () => { _holes.Remove(h); RebuildSpotlight(); },
+                    () => { EnsureSpotlight(); _holes.Add(h); RebuildSpotlight(); }));
+                RecordOp(h, "spot");
+            }
         }
         else if (_tool == "blur")
         {
@@ -773,6 +815,17 @@ public partial class AnnotationWindow : Window
         bool rectDone = _tool == "rect" && _live is Rectangle rc && rc.Width >= 4 && rc.Height >= 4;
         _live = null;
         if (rectDone && AutoCalloutChk.IsChecked == true) SelectTool("callout");   // 네모 그린 뒤 콜아웃 자동
+    }
+
+    // 손떨림 안정화 (lazy brush): 포인터가 반경 안에서만 움직이면 선은 그대로 두고, 반경을 넘으면 따라감
+    private const double LazyRadius = 4;   // 화면 px
+    private Point _lazy;
+    private Point Stabilize(Point p)
+    {
+        var d = p - _lazy;
+        double len = d.Length;
+        if (len > LazyRadius) _lazy = _lazy + d * ((len - LazyRadius) / len);
+        return _lazy;
     }
 
     private UIElement? _calloutHost;   // 지금 그리는 콜아웃이 붙은 도형
@@ -1127,6 +1180,7 @@ public partial class AnnotationWindow : Window
         if (_undo.Count == 0) return;
         var c = _undo.Pop();
         c.Undo();
+        if (_opOf.TryGetValue(c, out var si)) { var img = RenderComposite(); _session.SetActive(si, false, img, _lastOrigin); }
         _redo.Push(c);
         RefreshSelection();
     }
@@ -1136,6 +1190,7 @@ public partial class AnnotationWindow : Window
         if (_redo.Count == 0) return;
         var c = _redo.Pop();
         c.Redo();
+        if (_opOf.TryGetValue(c, out var si)) { var img = RenderComposite(); _session.SetActive(si, true, img, _lastOrigin); }
         _undo.Push(c);
         RefreshSelection();
     }
@@ -1166,6 +1221,7 @@ public partial class AnnotationWindow : Window
             catch { }
         }
         crop.Intersect(new Rect(0, 0, Surface.Width, Surface.Height));
+        _lastOrigin = ToImg(crop.TopLeft);   // 이 스냅샷의 원본 px 기준 왼쪽 위 (크롭용)
         double k = _origW / _dispW;
         int outW = Math.Max(1, (int)Math.Round(crop.Width * k)), outH = Math.Max(1, (int)Math.Round(crop.Height * k));
         var vb = new VisualBrush(Surface)
@@ -1223,11 +1279,21 @@ public partial class AnnotationWindow : Window
             var dir = Path.GetDirectoryName(_srcPath) ?? Capture.ScreenshotFolder(_settings);
             var name = Path.GetFileNameWithoutExtension(_srcPath) + "_편집.png";
             var dest = Unique(Path.Combine(dir, name));
+            var comp = RenderComposite();
             var enc = new PngBitmapEncoder();
-            enc.Frames.Add(BitmapFrame.Create(RenderComposite()));
+            enc.Frames.Add(BitmapFrame.Create(comp));
             using (var fs = new FileStream(dest, FileMode.Create, FileAccess.Write)) enc.Save(fs);
             _dirty = false;
-            MetaFlash("저장: " + Path.GetFileName(dest));
+            var msg = "저장: " + Path.GetFileName(dest);
+            if (_session.HasActive)
+            {
+                // 주석이 있으면 에이전트 전달용 번들 폴더도 같이 저장 (hex 구조)
+                var bundle = Path.Combine(dir, Path.GetFileNameWithoutExtension(dest) + "_번들");
+                for (int i = 2; Directory.Exists(bundle); i++) bundle = Path.Combine(dir, Path.GetFileNameWithoutExtension(dest) + $"_번들 ({i})");
+                _session.Export(bundle, _srcBmp, comp, _origW, _origH);
+                msg += " · 번들: " + Path.GetFileName(bundle);
+            }
+            MetaFlash(msg);
         }
         catch (Exception ex) { MetaFlash("저장 실패: " + ex.Message); }
     }
@@ -1245,10 +1311,40 @@ public partial class AnnotationWindow : Window
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>완료 (Shift+Enter 또는 완료 버튼): 표시별 키프레임·크롭을 번들로 묶고 zip 경로를 클립보드에 복사한 뒤 닫음.</summary>
+    private void OnFinish(object sender, RoutedEventArgs e)
+    {
+        if (!_session.HasActive) { FlashToast("완료할 표시가 없음"); return; }
+        try
+        {
+            var dir = Path.GetDirectoryName(_srcPath) ?? Capture.ScreenshotFolder(_settings);
+            var folder = Path.Combine(dir, Path.GetFileNameWithoutExtension(_srcPath) + "_번들");
+            for (int i = 2; Directory.Exists(folder) || File.Exists(folder + ".zip"); i++)
+                folder = Path.Combine(dir, Path.GetFileNameWithoutExtension(_srcPath) + $"_번들 ({i})");
+            var comp = RenderComposite();
+            var zip = _session.Export(folder, _srcBmp, comp, _origW, _origH);
+            // 클립보드에 zip 파일 자체(붙여넣기 시 첨부) + 경로 텍스트를 같이 넣음
+            try
+            {
+                var data = new DataObject();
+                var files = new System.Collections.Specialized.StringCollection { zip };
+                data.SetFileDropList(files);
+                data.SetText(zip);
+                Clipboard.SetDataObject(data, true);
+            }
+            catch { }
+            _dirty = false;   // 닫을 때 자동 저장으로 번들을 다시 만들지 않게
+            MessageBox.Show(this, $"번들 완료\n{zip}\n\n경로를 클립보드에 복사함.", "Snatch", MessageBoxButton.OK, MessageBoxImage.Information);
+            Close();
+        }
+        catch (Exception ex) { FlashToast("완료 실패: " + ex.Message); }
+    }
+
     private void OnKey(object sender, KeyEventArgs e)
     {
         bool ctrl = Ctrl;
         bool inText = e.OriginalSource is TextBox;
+        if (e.Key == Key.Enter && Keyboard.IsKeyDown(Key.LeftShift) && !inText) { OnFinish(this, new RoutedEventArgs()); return; }
         if (e.Key == Key.Escape && _cropLive != null) { CancelCropLive(); SelectTool(_toolBeforeCrop); return; }
         if (e.Key == Key.Enter && _cropLive != null && !inText) { ApplyCrop(); return; }
         bool shiftKey = Shift;

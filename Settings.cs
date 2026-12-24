@@ -34,7 +34,7 @@ public class Settings
     public int AutoHideSeconds { get; set; } = 12;
     public bool PlaySound { get; set; } = true;
     public bool QuickPasteAfterCopy { get; set; } = false; // Alt+V 목록에서 고르면 복사 후 바로 Ctrl+V
-    public string EditKey { get; set; } = "Space";        // 캡처 후 편집창 여는 키: Space | F2 | Off
+    public string EditKey { get; set; } = "CtrlEnter";    // 캡처 후 편집창 여는 키: CtrlEnter | F2 | Off
     public string? SoundFile { get; set; }   // null = 시스템 알림음(다운로드)
     public string? CaptureSoundFile { get; set; } // null = 기본 셔터음(캡처)
     public string? ScreenshotFolder { get; set; } // null = 사진\Screenshots

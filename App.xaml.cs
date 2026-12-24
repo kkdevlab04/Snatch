@@ -156,22 +156,24 @@ public partial class App : Application
         try { if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true); } catch { }
     }
 
-    // 스페이스 감지: 키를 가로채지 않고 상태만 봄 (GetAsyncKeyState, 편집창 열기 전용)
+    // Ctrl+Enter 감지: 키를 가로채지 않고 상태만 봄 (GetAsyncKeyState, 편집창 열기 전용)
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern short GetAsyncKeyState(int vk);
     private System.Windows.Threading.DispatcherTimer? _spaceTimer;
     private DateTime _spaceUntil = DateTime.MinValue;
     private bool _spaceWasDown;
-    private const int VK_SPACE = 0x20, VK_F2 = 0x71;
+    private const int VK_RETURN = 0x0D, VK_CONTROL_KEY = 0x11, VK_F2 = 0x71;
 
     private void PollSpace(object? s, EventArgs e)
     {
         if (DateTime.Now > _spaceUntil) { _spaceTimer?.Stop(); return; }   // 창 끝나면 타이머도 멈춤
         if (_settings.EditKey == "Off") return;
-        bool down = (GetAsyncKeyState(_settings.EditKey == "F2" ? VK_F2 : VK_SPACE) & 0x8000) != 0;
+        bool down = _settings.EditKey == "F2"
+            ? (GetAsyncKeyState(VK_F2) & 0x8000) != 0
+            : (GetAsyncKeyState(VK_CONTROL_KEY) & 0x8000) != 0 && (GetAsyncKeyState(VK_RETURN) & 0x8000) != 0;   // Ctrl+Enter
         bool edge = down && !_spaceWasDown;
         _spaceWasDown = down;
         if (!edge || _lastShotPath == null) return;
-        // 우리 창(편집창·설정 등)에서 스페이스를 치는 중이면 무시
+        // 우리 창(편집창·설정 등)에서 키를 치는 중이면 무시
         if (System.Windows.Application.Current.Windows.OfType<Window>().Any(w => w.IsActive)) return;
         _spaceUntil = DateTime.MinValue;   // 캡처 한 번당 한 번만 열기
         OpenEditor(_lastShotPath);
@@ -256,7 +258,10 @@ public partial class App : Application
             (0x2C, false, false, true, "Alt+PrtSc"),
         };
 
-        _regionHk = TryRegister(regionCands, CaptureRegion) ?? "(없음)";
+        _regionHk = TryRegister(regionCands, () => CaptureRegion()) ?? "(없음)";
+        // 주석 캡처: 현재 모니터 전체를 찍고 바로 편집창 (도구 바로 그리기 → 저장 시 번들). 영역 캡처(Ctrl+Shift+4)와 별개
+        var annotCands = new (uint vk, bool c, bool s, bool a, string label)[] { (0x35, true, true, false, "Ctrl+Shift+5") };
+        _annotHk = TryRegister(annotCands, CaptureAnnotate) ?? "(없음)";
         var histCands = new (uint vk, bool c, bool s, bool a, string label)[]
         {
             (0x56, false, false, true, "Alt+V"),   // 기본: 누르기 쉬운 Alt+V
@@ -298,7 +303,7 @@ public partial class App : Application
         {
             var dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Snatch");
             System.IO.Directory.CreateDirectory(dir);
-            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "hotkeys.log"), $"region={_regionHk}\nfull={_fullHk}\nhistory={_histHk}\nplainpaste={_plainHk}\nocr={_ocrHk}\nscroll={_scrollHk}\npin={_pinHk}\n");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "hotkeys.log"), $"region={_regionHk}\nfull={_fullHk}\nhistory={_histHk}\nplainpaste={_plainHk}\nocr={_ocrHk}\nscroll={_scrollHk}\npin={_pinHk}\nannotate={_annotHk}\n");
         }
         catch { }
     }
@@ -323,6 +328,8 @@ public partial class App : Application
         }
         catch (Exception ex) { Debug.WriteLine(ex); }
     }
+
+    private string _annotHk = "(없음)";
 
     private void CaptureRegion()
     {
@@ -608,6 +615,23 @@ public partial class App : Application
         keybd_event(VK_CONTROL, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
     }
 
+    /// <summary>주석 캡처: 마우스 있는 모니터 전체를 찍고 토스트 없이 편집창을 바로 연다. 편집창에서 그리면 저장 시 번들 생성.</summary>
+    private void CaptureAnnotate()
+    {
+        if (_capturing) return;
+        _capturing = true;
+        try
+        {
+            var b = WinForms.Screen.FromPoint(WinForms.Cursor.Position).Bounds;
+            var stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
+            var path = Capture.SaveRegion(b.X, b.Y, b.Width, b.Height, _settings, stamp);
+            if (path == null) return;
+            _lastShotPath = path;
+            OpenEditor(path);
+        }
+        finally { _capturing = false; }
+    }
+
     private void CaptureFull()
     {
         if (_capturing) return;
@@ -763,6 +787,7 @@ public partial class App : Application
             ShowImageMargin = false,
         };
         menu.Items.Add(Item("영역 캡처", _regionHk, CaptureRegion));
+        menu.Items.Add(Item("주석 캡처", _annotHk, CaptureAnnotate));
         menu.Items.Add(Item("전체 캡처", _fullHk, CaptureFull));
         menu.Items.Add(Item("스크롤 캡처", _scrollHk, CaptureScroll));
         menu.Items.Add(Sub("마지막 캡처",
@@ -829,7 +854,7 @@ public partial class App : Application
 
         var editKeyMenu = new WinForms.ToolStripMenuItem("편집창 여는 키");
         var keyItems = new List<WinForms.ToolStripMenuItem>();
-        foreach (var (val, label) in new[] { ("Space", "스페이스 (기본)"), ("F2", "F2"), ("Off", "끄기") })
+        foreach (var (val, label) in new[] { ("CtrlEnter", "Ctrl+Enter (기본)"), ("F2", "F2"), ("Off", "끄기") })
         {
             var mi = new WinForms.ToolStripMenuItem(label) { Tag = val, Checked = _settings.EditKey == val };
             mi.Click += (_, _) =>
