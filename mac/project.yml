@@ -1,0 +1,23 @@
+name: Snatch
+options:
+  bundleIdPrefix: com.snatch
+  deploymentTarget:
+    macOS: "14.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Snatch:
+    type: application
+    platform: macOS
+    sources: [Snatch]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snatch.app
+        PRODUCT_NAME: Snatch
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Snatch"
+        ENABLE_HARDENED_RUNTIME: YES
